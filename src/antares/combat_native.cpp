@@ -8,6 +8,7 @@
 #include "antares/commands_internal.h"
 #include "antares/identity.h"
 #include "antares/native.h"
+#include "antares/rng_trace.h"
 #include "antares/render/capture.h"
 #include "antares/sprites.h"
 #define STB_IMAGE_WRITE_STATIC // spike 3.9: a private copy for the capture dumps
@@ -651,8 +652,9 @@ namespace antares::combat {
         ++s_frames;
         s_combat_turn = MOX::combat_turn;
         if (s_acting_ship.exchange(MOX::cur_ship) != MOX::cur_ship && MOX::cur_ship >= 0 && MOX::cur_ship < MOX::combat_total_ship_count) {
-            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: ship %d (player %d) acts, auto %d", (int)MOX::cur_ship,
-                (int)MOX::combat_data[MOX::cur_ship].owner, (int)MOX::auto_combat);
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: ship %d (player %d) acts, auto %d, seed %08x after %llu draws", (int)MOX::cur_ship,
+                (int)MOX::combat_data[MOX::cur_ship].owner, (int)MOX::auto_combat, (unsigned)game_random::Get_Random_Seed(),
+                (unsigned long long)antares::rng_trace::g_calls);
         }
         // Every redraw of a moving ship is a step; a few per frame are enough for the frontend.
         const uint64_t now = SDL_GetTicks();
