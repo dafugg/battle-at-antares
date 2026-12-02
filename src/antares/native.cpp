@@ -1,6 +1,7 @@
 #include "pch.h"
 
 #include "antares/native.h"
+#include "antares/identity.h"
 
 #include "antares/commands.h"
 #include "antares/commands_internal.h"
@@ -307,7 +308,52 @@ namespace antares::native {
             }
         }
 
+        // Test only: ANTARES_COMBAT_SCRIPT="fire:1,fire:1,done,..." answers a battle's order requests
+        // in turn (a recorded battle replayed from its save, the seed being the save's), "auto" for
+        // the rest once the list runs out.
+        bool Scripted_Combat_Answer(std::string* answer) {
+            static std::vector<std::string> script;
+            static bool loaded = false;
+            static size_t next = 0;
+            if (!loaded) {
+                loaded = true;
+                if (const char* env = antares::Get_Env("COMBAT_SCRIPT")) {
+                    std::string all = env;
+                    size_t at = 0;
+                    while (at <= all.size()) {
+                        const size_t comma = all.find(',', at);
+                        script.push_back(all.substr(at, comma == std::string::npos ? std::string::npos : comma - at));
+                        if (comma == std::string::npos) {
+                            break;
+                        }
+                        at = comma + 1;
+                    }
+                }
+            }
+            if (script.empty()) {
+                return false;
+            }
+            std::string step = next < script.size() ? script[next++] : std::string("auto");
+            const size_t colon = step.find(':');
+            if (colon == std::string::npos) {
+                *answer = "{\"action\":\"" + step + "\"}";
+            } else {
+                *answer = "{\"action\":\"" + step.substr(0, colon) + "\",\"target\":" + step.substr(colon + 1) + "}";
+            }
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "native: scripted combat answer %s", answer->c_str());
+            return true;
+        }
+
         int32_t Ask(const char* kind, const char* text, const std::string& fields) {
+            if (strcmp(kind, "combat") == 0) {
+                std::string scripted;
+                if (Scripted_Combat_Answer(&scripted)) {
+                    std::lock_guard<std::mutex> lock(s_mutex);
+                    s_answer_text = scripted;
+                    s_answer = 1;
+                    return 1;
+                }
+            }
             // The map as it is now behind the question (owner, 2026-11-20: a blockade's "select
             // combat" came with the fleets still where they were last turn, as during the turn
             // they are only refreshed with its notice).
