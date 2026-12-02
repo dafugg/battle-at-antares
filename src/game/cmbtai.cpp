@@ -164,7 +164,12 @@ namespace CMBTAI {
         COMBAT1::Assign_Combat_Grids(MOX::cur_ship);
 
         int16_t action_result = 0;
+        int32_t diag_pass = 0; // test builds: a stalled AI turn logs its passes and ends (diag/combat-stall-log)
         do {
+            if (++diag_pass > 40) {
+                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "ai-stall: ship %d gave up after %d passes", (int)MOX::cur_ship, (int)diag_pass - 1);
+                break;
+            }
             int16_t target_idx = Choose_Target(MOX::cur_ship);
             if (fields::Get_Input() == MOX::auto_button || antares::combat::Take_Auto_Off()) { // native battle: Auto off
                 Toggle_Auto_Combat_Flags();
@@ -181,6 +186,13 @@ namespace CMBTAI {
                 } else {
                     did_move = 0;
                 }
+            }
+            if (diag_pass > 30) {
+                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "ai-stall: ship %d pass %d: target %d (type %d), move result %d, did_move %d, movement %d/%d at (%d,%d), retreating %d, mode %d",
+                    (int)MOX::cur_ship, (int)diag_pass, (int)target_idx, (int)ship->target_type_flag, (int)action_result, (int)did_move,
+                    (int)ship->movement_left, (int)ship->current_speed, (int)ship->x, (int)ship->y, (int)ship->is_retreating,
+                    (int)MOX::player_mode[ship->owner]);
             }
 
             if (fields::Get_Input() == MOX::auto_button || antares::combat::Take_Auto_Off()) { // native battle: Auto off
@@ -260,10 +272,18 @@ namespace CMBTAI {
                                     t_x = MOX::missile[target_idx_inner].x;
                                     t_y = MOX::missile[target_idx_inner].y;
                                     action_result = CMBTFIRE::Fire_Ship(MOX::cur_ship, ship->x * 20, ship->y * 20, target_idx_inner, t_x, t_y, 1);
+                                    if (diag_pass > 30) {
+                                        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "ai-stall:   weapon %d (id %d) at missile %d: fire %d, shots %d",
+                                            (int)weapon_idx, (int)weapon_id, (int)target_idx_inner, (int)action_result, (int)ship->weapons[weapon_idx].shots_left);
+                                    }
                                 } else {
                                     t_x = MOX::combat_data[target_idx_inner].x * 20;
                                     t_y = MOX::combat_data[target_idx_inner].y * 20;
                                     action_result = CMBTFIRE::Fire_Ship(MOX::cur_ship, ship->x * 20, ship->y * 20, target_idx_inner, t_x, t_y, 0);
+                                    if (diag_pass > 30) {
+                                        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "ai-stall:   weapon %d (id %d) at ship %d: fire %d, shots %d",
+                                            (int)weapon_idx, (int)weapon_id, (int)target_idx_inner, (int)action_result, (int)ship->weapons[weapon_idx].shots_left);
+                                    }
                                     if (ship->owner == 11 /* Crystal */) {
                                         Crystal_Control(target_idx_inner);
                                     }
