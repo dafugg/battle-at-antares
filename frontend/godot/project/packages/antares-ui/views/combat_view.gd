@@ -400,7 +400,8 @@ func on_animate(id: int, request: Dictionary) -> void:
 				dur = 0.25
 			_:
 				dur = 0.0
-	_animating = {"id": id, "t": 0.0, "dur": dur}
+	_animating = {"id": id, "t": 0.0, "dur": dur, "kind": event_kind, "since": Time.get_ticks_msec()}
+	print("combat: animate %d (%s) for %.2f s, visible %s" % [id, event_kind, dur, visible])
 	if dur <= 0.0:
 		_finish_animation()
 
@@ -532,8 +533,27 @@ func _placeholder_line(event: Dictionary) -> float:
 	return 0.5
 
 
+var _stuck_logged_at := 0
+
+
+## Logs every 5 s while an effect the rules wait for has played far past its length: what holds it.
+func _log_stuck_animation() -> void:
+	if _animating.is_empty():
+		return
+	var now := Time.get_ticks_msec()
+	var waited := now - int(_animating.get("since", now))
+	if waited < int(float(_animating.get("dur", 0.0)) * 1000.0) + 5000 or now - _stuck_logged_at < 5000:
+		return
+	_stuck_logged_at = now
+	print("combat: animate %d (%s) still playing after %d ms: t %.2f of %.2f, visible %s, capture %d, art hold %.1f, camera hold %.1f, smoke %s" % [
+		int(_animating.get("id", -1)), String(_animating.get("kind", "")), waited, float(_animating.t), float(_animating.dur),
+		visible, _animating_waits_capture, _art_hold, _cam_hold, smoke_hold])
+
+
 func _finish_animation() -> void:
 	var id := int(_animating.get("id", -1))
+	if id >= 0:
+		print("combat: animate %d done after %d ms" % [id, Time.get_ticks_msec() - int(_animating.get("since", 0))])
 	_animating = {}
 	for e: Dictionary in _ships.values():
 		if e.has("motion"):
@@ -731,6 +751,7 @@ func _apply_shield(index: int, ship: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	_log_stuck_animation()
 	if not visible:
 		return
 	_check_hold()
@@ -1754,6 +1775,7 @@ func _auto_shown() -> bool:
 func _toggle_auto() -> void:
 	var on := _auto_mine()
 	var want := not _auto_shown()
+	print("combat: Auto pressed: mine %s, want %s, my turn %s, request %d" % [on, want, _my_turn(), _request_id])
 	if _my_turn():
 		_auto_pending_on = false
 		if want != on:

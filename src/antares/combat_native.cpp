@@ -17,6 +17,9 @@
 #include "yyjson.h"
 
 #include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
 #include <map>
 
 // WP3.9a: the battle as a native scene (combat_native.h). Everything here reads the battle globals
@@ -30,6 +33,42 @@ namespace antares::combat {
     namespace {
         bool s_active = false;
         int16_t s_star = -1;
+
+        // A battle's heartbeat in the log, from its own thread so it still beats when the game
+        // thread is stuck: what the rules wait on, and whether the game thread still draws frames.
+        std::atomic<bool> s_heartbeat_on{false};
+        std::atomic<uint64_t> s_frames{0};
+        std::atomic<int> s_acting_ship{-1};
+        std::atomic<int> s_combat_turn{0};
+
+        void Heartbeat_Thread() {
+            uint64_t frames_before = 0;
+            int seconds = 0;
+            for (;;) {
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+                if (!s_heartbeat_on.load()) {
+                    seconds = 0;
+                    continue;
+                }
+                if (++seconds % 5 != 0) {
+                    continue;
+                }
+                uint64_t waiting = 0;
+                bool answered = false;
+                native::Wait_State(&waiting, &answered);
+                const uint64_t frames = s_frames.load();
+                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: heartbeat: turn %d, ship %d acting, waiting on request %llu%s, %llu frames in 5 s",
+                    s_combat_turn.load(), s_acting_ship.load(), (unsigned long long)waiting, waiting != 0 ? (answered ? " (answered)" : " (not answered)") : "",
+                    (unsigned long long)(frames - frames_before));
+                frames_before = frames;
+            }
+        }
+
+        void Start_Heartbeat() {
+            static std::once_flag started;
+            std::call_once(started, [] { std::thread(Heartbeat_Thread).detach(); });
+            s_heartbeat_on = true;
+        }
         uint64_t s_last_frame_ms = 0;
         void Flush_Motion(); // WP3.9d, below
 
@@ -585,6 +624,8 @@ namespace antares::combat {
         }
         s_active = true;
         s_star = star_idx;
+        Start_Heartbeat();
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: begins at star %d", (int)star_idx);
         s_planet_defences_at_start = -1; // counted at the first state with the colony set
         native::Set_Scene(State_Json);
         native::Post_Scene_Snapshot("combat");
@@ -596,6 +637,8 @@ namespace antares::combat {
         }
         Flush_Motion();
         s_active = false;
+        s_heartbeat_on = false;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: ends");
         native::Post_Snapshot_Json("combat", State_Json());
         native::Clear_Scene();
     }
@@ -604,6 +647,12 @@ namespace antares::combat {
         Apply_Speed_Request();
         if (!s_active) {
             return;
+        }
+        ++s_frames;
+        s_combat_turn = MOX::combat_turn;
+        if (s_acting_ship.exchange(MOX::cur_ship) != MOX::cur_ship && MOX::cur_ship >= 0 && MOX::cur_ship < MOX::combat_total_ship_count) {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: ship %d (player %d) acts, auto %d", (int)MOX::cur_ship,
+                (int)MOX::combat_data[MOX::cur_ship].owner, (int)MOX::auto_combat);
         }
         // Every redraw of a moving ship is a step; a few per frame are enough for the frontend.
         const uint64_t now = SDL_GetTicks();
@@ -1234,6 +1283,7 @@ namespace antares::combat {
             std::string answer;
             native::Ask_Combat(fields, &answer);
             error = Apply_Action(answer, active_player_id, next_ship_flag);
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: order %s%s%s", answer.c_str(), error.empty() ? "" : " refused: ", error.c_str());
             if (error.empty()) {
                 return true;
             }

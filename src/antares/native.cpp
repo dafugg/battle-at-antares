@@ -676,7 +676,14 @@ namespace antares::native {
         }
         *request = std::move(s_requests.front());
         s_requests.pop_front();
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "native: request %llu (%s) handed to the frontend", (unsigned long long)request->id, request->kind.c_str());
         return true;
+    }
+
+    void Wait_State(uint64_t* waiting, bool* answered) {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        *waiting = s_waiting_request;
+        *answered = s_answered;
     }
 
     void Answer_Request(uint64_t id, int32_t value) {
@@ -691,6 +698,10 @@ namespace antares::native {
             s_answered = true;
             s_answer = value;
             s_answer_text = text;
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "native: answer %llu = %d%s%s", (unsigned long long)id, (int)value, text.empty() ? "" : " ", text.c_str());
+        } else {
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "native: answer %llu = %d ignored (waiting %llu, answered %d)", (unsigned long long)id, (int)value,
+                (unsigned long long)s_waiting_request, (int)s_answered);
         }
     }
 

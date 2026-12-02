@@ -72,6 +72,9 @@ namespace antares::native {
     bool Take_Request(s_request* request);
     // True while the game thread waits for the answer to a request.
     bool Request_Pending();
+    // The request the game thread waits on (0 none) and whether its answer has come: read from any
+    // thread (the battle's heartbeat).
+    void Wait_State(uint64_t* waiting, bool* answered);
     // value: 1 for OK or Yes, 0 for No; for "choose" the option's index, or -1 to cancel.
     void Answer_Request(uint64_t id, int32_t value);
     /** Answers a "text" request: `value` 1 accepted (with `text`), 0 cancelled. */
