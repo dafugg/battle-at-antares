@@ -4352,6 +4352,7 @@ func _set_battle_layout(name: String) -> void:
 		name = "clear"
 	_battle_layout = name
 	_save_setting("layout", name)
+	print("combat: layout %s" % name)
 	if _layout_pick != null:
 		_layout_pick.select(LAYOUT_NAMES.keys().find(name))
 	_apply_battle_layout()
