@@ -287,7 +287,8 @@ func _log_render_memory(delta: float) -> void:
 	if _render_log_wait > 0.0:
 		return
 	_render_log_wait = 10.0
-	print("render: video %d MB (textures %d MB, buffers %d MB), %d objects, %d nodes, %d orphans, %d draw calls, %d fps, %d slow frames" % [
+	print("render: %s video %d MB (textures %d MB, buffers %d MB), %d objects, %d nodes, %d orphans, %d draw calls, %d fps, %d slow frames" % [
+		Time.get_time_string_from_system(),
 		int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
 		int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0),
 		int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0),

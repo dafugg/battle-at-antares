@@ -172,6 +172,7 @@ func show_state(state: Dictionary) -> void:
 		_intro_frame = int(intro.get("from", 0)) if not intro.is_empty() else -1
 		_intro_key = _key(intro) if not intro.is_empty() else ""
 	if new_scene:
+		_log_scene("opens %s" % String(state.get("scene", "")))
 		_clear_layers()
 		_closing = false
 		_monitor_shown = ""
@@ -222,6 +223,7 @@ func close(done: Callable) -> void:
 	if not _open:
 		done.call()
 		return
+	_log_scene("closes %s" % String(_state.get("scene", "")))
 	_open = false
 	_id = -1
 	if _tween:
@@ -248,7 +250,14 @@ func close(done: Callable) -> void:
 			var at := key.rfind("/")
 			art.forget(key.left(at), int(key.substr(at + 1)))
 		_used.clear()
+		_log_scene("closed")
 		done.call())
+
+
+## Test builds: when the scene window opens and closes, with the video memory then.
+func _log_scene(what: String) -> void:
+	print("scene: %s %s, video %d MB, %d art in use" % [Time.get_time_string_from_system(), what,
+		int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0), _used.size()])
 
 
 func is_open() -> bool:
@@ -261,6 +270,8 @@ func arriving() -> bool:
 
 
 func _play_open() -> void:
+	if _tween and _tween.is_running():
+		_log_scene("opens again before it finished closing")
 	if _tween:
 		_tween.kill()
 	var full := _frame_rect()
@@ -453,13 +464,16 @@ func _on_input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT and _open:
 		if _tween and _tween.is_running():
+			_log_scene("click while opening (ignored)")
 			return # the window is still opening
 		if _intro_frame >= 0 and not _state.get("intro", {}).is_empty():
+			_log_scene("click skips the intro at frame %d" % _intro_frame)
 			_intro_frame = -1 # a click skips the ambassador's arrival, as on the legacy screen
 			_frame.accept_event()
 			return
 		if _id < 0:
 			return
+		_log_scene("click answers page %d" % _id)
 		var id := _id
 		_id = -1
 		_frame.accept_event()
