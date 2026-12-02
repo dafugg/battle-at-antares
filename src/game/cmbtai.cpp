@@ -206,6 +206,8 @@ namespace CMBTAI {
 
                 int16_t last_target = -1;
                 int16_t weapon_idx = 0;
+                int32_t diag_tries = 0; // test builds: a weapon retried this often without moving on is logged and skipped
+                int16_t diag_target = -1;
                 do {
                     int16_t weapon_id = ship->weapons[weapon_idx].weapon_id;
                     bool skip_fire = false;
@@ -248,6 +250,7 @@ namespace CMBTAI {
                             }
                         }
 
+                        diag_target = target_idx_inner;
                         if (target_idx_inner != -1) {
                             if (TECHDATA::weapons[weapon_id].type == WEAPON_TYPE_BEAM) {
                                 uint16_t specials = ship->weapons[weapon_idx].specials;
@@ -304,7 +307,19 @@ namespace CMBTAI {
                     CMBTDRW1::Draw_Main_Combat_Screen();
                     RUSS::Mox_Sync_Update();
                     Ai_Stasis_Check(ship->owner);
+                    if (!advance_weapon && ++diag_tries > 20) {
+                        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                            "ai-stall: ship %d weapon %d (id %d, type %d, count %d, shots %d, arc %d) skipped after %d tries: target %d (type %d), fire %d, "
+                            "movement %d/%d at (%d,%d), retreating %d, mode %d",
+                            (int)MOX::cur_ship, (int)weapon_idx, (int)weapon_id, (int)TECHDATA::weapons[weapon_id].type,
+                            (int)ship->weapons[weapon_idx].count, (int)ship->weapons[weapon_idx].shots_left, (int)ship->weapons[weapon_idx].arc,
+                            (int)diag_tries - 1, (int)diag_target, (int)ship->target_type_flag, (int)action_result,
+                            (int)ship->movement_left, (int)ship->current_speed, (int)ship->x, (int)ship->y, (int)ship->is_retreating,
+                            (int)MOX::player_mode[ship->owner]);
+                        advance_weapon = true;
+                    }
                     if (advance_weapon) {
+                        diag_tries = 0;
                         weapon_idx++;
                     }
                     if (weapon_idx >= 8) {

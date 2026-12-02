@@ -626,7 +626,7 @@ namespace antares::combat {
         s_active = true;
         s_star = star_idx;
         Start_Heartbeat();
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: begins at star %d", (int)star_idx);
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: begins at star %d, attacker player %d", (int)star_idx, (int)MOX::combat_attacker_player);
         s_planet_defences_at_start = -1; // counted at the first state with the colony set
         native::Set_Scene(State_Json);
         native::Post_Scene_Snapshot("combat");
@@ -652,9 +652,9 @@ namespace antares::combat {
         ++s_frames;
         s_combat_turn = MOX::combat_turn;
         if (s_acting_ship.exchange(MOX::cur_ship) != MOX::cur_ship && MOX::cur_ship >= 0 && MOX::cur_ship < MOX::combat_total_ship_count) {
-            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: ship %d (player %d) acts, auto %d, seed %08x after %llu draws", (int)MOX::cur_ship,
+            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: ship %d (player %d) acts, auto %d, seed %08x after %llu draws, attacker %d", (int)MOX::cur_ship,
                 (int)MOX::combat_data[MOX::cur_ship].owner, (int)MOX::auto_combat, (unsigned)game_random::Get_Random_Seed(),
-                (unsigned long long)antares::rng_trace::g_calls);
+                (unsigned long long)antares::rng_trace::g_calls, (int)MOX::combat_attacker_player);
         }
         // Every redraw of a moving ship is a step; a few per frame are enough for the frontend.
         const uint64_t now = SDL_GetTicks();
