@@ -4360,7 +4360,6 @@ func _show_system_result(star_id: int, result: Dictionary, fly: bool) -> void:
 const SYSTEM_ZOOM_CLOSER := 1.2 * 1.2 # two wheel notches (galaxy.gd's 1.2 a notch)
 const SYSTEM_ROOM_PER_HEIGHT := 1.15
 const SYSTEM_MIN_ROOM := 280.0 # the least room a framed system gets: its orbits stay clear of the star
-const SYSTEM_COMFORT_ROOM := 480.0 # below this the system uses the free area, not the room right of both panes
 
 
 ## A system-zoom popup's system: centred in the map's free width (the screen less the side tabs),
@@ -4405,14 +4404,12 @@ func _frame_system(star_id: int) -> void:
 	var system_pane: Control = _views.get("system_pane")
 	if system_pane != null:
 		left = float(system_pane._shown_left) + 372.0
-	# The zoom is the one that fits the space right of both panes, open or not (owner,
-	# 2026-11-13: the colony pane changed it); only the centre moves when it opens or closes.
+	# The colony pane, when a colony is picked, narrows the free area too; the system is sized to
+	# what's free now (owner 2026-12-03: it kept room for a colony pane that wasn't there, and
+	# players click the planets; the change is eased, _set_system_scale).
 	var colony_pane: Control = _views.get("colony_pane")
-	var left_both := left + 6.0 + 340.0
-	if colony_pane != null:
-		left_both = float(colony_pane._shown_left) + float(colony_pane.WIDTH)
 	if colony_pane != null and colony_pane.colony_id >= 0:
-		left = left_both
+		left = float(colony_pane._shown_left) + float(colony_pane.WIDTH)
 	# The free area runs to the side tabs (owner, 2026-11-13: the star sat near the screen's centre
 	# instead of the middle of what the pane leaves).
 	var right := view.x - 48.0
@@ -4425,14 +4422,11 @@ func _frame_system(star_id: int) -> void:
 	var pinned: Control = _pinned_panel()
 	if pinned != null:
 		right = minf(right, pinned.rest_left() - 8.0)
-	# The room follows the window smoothly (owner 2026-12-03: narrowing the window with a panel open
-	# shrank the orbits until they hid behind the star, which keeps its size, then each threshold that
-	# switched to another room made the system jump back up and shrink again). Where there's room to
-	# spare it's the room right of both panes, so the colony pane opening only moves the centre;
-	# narrower, it holds at SYSTEM_COMFORT_ROOM while the free area allows, then follows the free
-	# area, never below SYSTEM_MIN_ROOM (the system overflows the free area then).
-	var room := maxf(right - left_both, minf(right - left, SYSTEM_COMFORT_ROOM))
-	room = maxf(room, SYSTEM_MIN_ROOM)
+	# The room is the free area, following the window smoothly (owner 2026-12-03: narrowing the
+	# window with a panel open shrank the orbits until they hid behind the star, which keeps its
+	# size, then each threshold that switched to another room made the system jump back up and
+	# shrink again), never below SYSTEM_MIN_ROOM (the system overflows the free area then).
+	var room := maxf(right - left, SYSTEM_MIN_ROOM)
 	if right - left < SYSTEM_MIN_ROOM * 0.5: # the panes cover nearly all of a small window
 		left = 0.0
 		right = view.x
@@ -4443,8 +4437,25 @@ func _frame_system(star_id: int) -> void:
 	# The orbits as they looked two wheel notches closer (owner, 2026-11-13), but the camera (and
 	# so the star) at the framing zoom (owner, 2026-11-14: the star was drawn too large, over the
 	# planets behind it).
-	galaxy.system_scale = SYSTEM_VIEW_SHARE * room / (288.0 * zoom) * SYSTEM_ZOOM_CLOSER
+	_set_system_scale(star_id, SYSTEM_VIEW_SHARE * room / (288.0 * zoom) * SYSTEM_ZOOM_CLOSER)
 	galaxy.fly_to(galaxy.star_position(star_id), zoom, Vector2((left + right) * 0.5, view.y * 0.5))
+
+
+var _system_scale_tween: Tween
+
+
+## The system's size: eased when the system shown is re-framed (a colony picked or let go, a panel
+## opened or closed beside it), set at once when a system is first framed (it flies in anyway).
+func _set_system_scale(star_id: int, scale: float) -> void:
+	if _system_scale_tween != null and _system_scale_tween.is_valid():
+		_system_scale_tween.kill()
+	if galaxy.system_star != star_id or absf(galaxy.system_scale - scale) < 0.0001:
+		galaxy.system_scale = scale
+		return
+	_system_scale_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_system_scale_tween.tween_method(func(v: float):
+		galaxy.system_scale = v
+		galaxy.redraw(), galaxy.system_scale, scale, 0.35)
 
 
 ## A planet clicked on the map: selected here and in the pane.
