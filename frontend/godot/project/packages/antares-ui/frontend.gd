@@ -4306,7 +4306,7 @@ func _on_star_clicked(star_id: int) -> void:
 			# 2026-12-03; before a system kept them open, the map stayed, owner 2026-11-14). Not while
 			# Planets is armed: the click sent the ship. Other panels: only the row moves, unless
 			# pinned (WP3.12) or beside an open system.
-			var keeps_system := side_view == _views.get("colonies_panel") or side_view == _views.get("planets_panel")
+			var keeps_system: bool = side_view == _views.get("colonies_panel") or side_view == _views.get("planets_panel")
 			if armed or not (keeps_system or side_view.pinned or beside):
 				return
 			break
