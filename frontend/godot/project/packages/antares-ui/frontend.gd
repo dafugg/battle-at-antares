@@ -1626,6 +1626,14 @@ func show_help(topic: int, at: Control) -> void:
 		preload("views/info_popup.gd").open(at, at, String(result.title).strip_edges(), String(result.text).strip_edges())
 
 
+## The battle's tooltips show the help text of what they point at: a record asked once, its text
+## handed back.
+func _on_combat_help_text_wanted(topic: int) -> void:
+	var result: Dictionary = await _query_args({"what": "help", "topic": topic})
+	if result.get("ok", false) and _combat != null:
+		_combat.set_help_text(topic, String(result.get("text", "")))
+
+
 ## A click on empty map in a system: back to the galaxy (owner, 2026-11-13).
 func _on_empty_clicked() -> void:
 	galaxy._log("empty map clicked: panel star %d, system pane %s" % [_panel_star, _view("system_pane").visible])
@@ -3605,6 +3613,7 @@ func _combat_view() -> Control:
 		_combat.theme = native_layer.theme
 		_combat.frame_style = _built.get("frame")
 		_combat.help_requested.connect(show_help) # the scan's right clicks
+		_combat.help_text_wanted.connect(_on_combat_help_text_wanted)
 		_combat.tee = _built.get("tee", {})
 		_combat.dialog_open = func() -> bool: return overlay.visible
 		# The legacy view hides under a battle: its pointer image (the hidden combat screen's, frozen)

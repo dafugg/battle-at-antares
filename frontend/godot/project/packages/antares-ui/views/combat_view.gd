@@ -18,6 +18,8 @@ signal opened
 signal closed
 ## A right click on a part in the scan: its help record (frontend.gd show_help, as the design panel's).
 signal help_requested(topic: int, at: Control)
+## A help record's text wanted for a tooltip (frontend.gd answers with set_help_text).
+signal help_text_wanted(topic: int)
 
 const SQUARE := 20.0
 const MIN_ZOOM := 0.3
@@ -4570,7 +4572,7 @@ func _refresh_bridge() -> void:
 
 ## The acting ship's computer, drive, shield and specials (the Bridge card and the console), dim, one
 ## line each and the specials flowing on: each tells what it does on hover (a special's line is the
-## design screen's); a right click opens the game's help.
+## design screen's, then the game's help); a right click opens that help.
 func _fill_systems(box: VBoxContainer, ship: Dictionary, font_size: int) -> void:
 	var scan: Dictionary = ship.get("scan", {})
 	# Rebuilt only when something in it changed: a refresh under the pointer would drop its tooltip.
@@ -4613,18 +4615,62 @@ func _fill_systems(box: VBoxContainer, ship: Dictionary, font_size: int) -> void
 		var tip := name
 		if String(special.get("description", "")) != "":
 			tip += "\n" + String(special.description)
-		if damaged:
-			tip += "\nDamaged: not working until repaired"
-		flow.add_child(_with_tip(_label(text, font_size, SYSTEMS_COLOR if damaged else DIM), tip, int(special.get("help", -1))))
+		flow.add_child(_with_tip(_label(text, font_size, SYSTEMS_COLOR if damaged else DIM), tip, int(special.get("help", -1)),
+			"Damaged: not working until repaired" if damaged else ""))
 
 
-## `control` with `tip` on hover, as the rest of the battle screen; with a help topic, a right click
-## also opens the game's help, unannounced, as on the Research panel.
-func _with_tip(control: Control, tip: String, topic: int) -> Control:
+var _help_texts := {} # help topic -> its text (HELP.LBX), for the tooltips; asked once each
+var _help_waiting := {} # help topic -> the controls whose tooltips wait for its text
+
+
+## `control` with `tip` on hover, as the rest of the battle screen, then the game's help text for
+## `topic` (what the original showed on a right click; a right click still opens it), then `tail`.
+func _with_tip(control: Control, tip: String, topic: int, tail := "") -> Control:
 	_with_help(control, topic)
 	control.mouse_filter = Control.MOUSE_FILTER_STOP
-	control.tooltip_text = tip
+	control.set_meta("tip", [tip, topic, tail])
+	_show_tip(control)
+	if topic >= 0 and not _help_texts.has(topic):
+		if not _help_waiting.has(topic):
+			_help_waiting[topic] = []
+			help_text_wanted.emit(topic)
+		(_help_waiting[topic] as Array).append(control)
 	return control
+
+
+## A help record's text, as the frontend fetched it: the tooltips that wait for it take it.
+func set_help_text(topic: int, text: String) -> void:
+	_help_texts[topic] = text.strip_edges()
+	for control in _help_waiting.get(topic, []):
+		if is_instance_valid(control):
+			_show_tip(control)
+	_help_waiting.erase(topic)
+
+
+func _show_tip(control: Control) -> void:
+	var parts: Array = control.get_meta("tip")
+	var blocks: PackedStringArray = [String(parts[0])]
+	if String(_help_texts.get(int(parts[1]), "")) != "":
+		blocks.append(_wrap_tip(String(_help_texts[int(parts[1])])))
+	if String(parts[2]) != "":
+		blocks.append(String(parts[2]))
+	control.tooltip_text = "\n\n".join(blocks)
+
+
+## `text` broken into lines a tooltip can hold (at most 460 px wide), as wrapped_tip_label.gd.
+func _wrap_tip(text: String) -> String:
+	var font := get_theme_font("font", "TooltipLabel")
+	var font_size := get_theme_font_size("font_size", "TooltipLabel")
+	var lines: PackedStringArray = []
+	for paragraph in text.split("\n"):
+		var para := TextParagraph.new()
+		para.add_string(paragraph, font, font_size)
+		para.width = minf(460.0, get_viewport_rect().size.x - 40.0)
+		para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+		for i in para.get_line_count():
+			var span := para.get_line_range(i)
+			lines.append(paragraph.substr(span.x, span.y - span.x).strip_edges())
+	return "\n".join(lines)
 
 
 ## A weapon's status line and whether it reads dim (the strip's chips and the bridge card's rows).
