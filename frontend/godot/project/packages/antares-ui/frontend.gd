@@ -4300,10 +4300,16 @@ func _on_star_clicked(star_id: int) -> void:
 			if "fleets" in side_view:
 				side_view.fleets = galaxy.fleets
 			var beside := _panel_beside() == side_view # before the row moves: a system is open beside it
-			side_view.select_star(star_id) # the panel's row; the map stays (owner, 2026-11-14)
-			if not side_view.pinned and not beside:
+			var armed := "send_kind" in side_view and String(side_view.send_kind) != ""
+			side_view.select_star(star_id) # the panel's row
+			# Colonies and Planets: the system opens too, beside the panel, which stays (owner
+			# 2026-12-03; before a system kept them open, the map stayed, owner 2026-11-14). Not while
+			# Planets is armed: the click sent the ship. Other panels: only the row moves, unless
+			# pinned (WP3.12) or beside an open system.
+			var keeps_system := side_view == _views.get("colonies_panel") or side_view == _views.get("planets_panel")
+			if armed or not (keeps_system or side_view.pinned or beside):
 				return
-			break # pinned (WP3.12), or beside an open system: the system opens too
+			break
 	if galaxy.relocating:
 		_end_relocating()
 		_send({"verb": "merge_relocations", "star": star_id})
