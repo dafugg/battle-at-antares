@@ -4360,6 +4360,7 @@ func _show_system_result(star_id: int, result: Dictionary, fly: bool) -> void:
 const SYSTEM_ZOOM_CLOSER := 1.2 * 1.2 # two wheel notches (galaxy.gd's 1.2 a notch)
 const SYSTEM_ROOM_PER_HEIGHT := 1.15
 const SYSTEM_MIN_ROOM := 280.0 # the least room a framed system gets: its orbits stay clear of the star
+const SYSTEM_COMFORT_ROOM := 480.0 # below this the system uses the free area, not the room right of both panes
 
 
 ## A system-zoom popup's system: centred in the map's free width (the screen less the side tabs),
@@ -4424,12 +4425,14 @@ func _frame_system(star_id: int) -> void:
 	var pinned: Control = _pinned_panel()
 	if pinned != null:
 		right = minf(right, pinned.rest_left() - 8.0)
-	# The room follows the window smoothly and never goes below SYSTEM_MIN_ROOM (owner 2026-12-03:
-	# narrowing the window with a panel open shrank the orbits until they hid behind the star, which
-	# keeps its size, then each threshold that switched to another room made the system jump back up
-	# and shrink again). It's the room right of both panes, so the colony pane opening only moves the
-	# centre; where that's less than the minimum, the system overflows the free area.
-	var room := maxf(right - left_both, SYSTEM_MIN_ROOM)
+	# The room follows the window smoothly (owner 2026-12-03: narrowing the window with a panel open
+	# shrank the orbits until they hid behind the star, which keeps its size, then each threshold that
+	# switched to another room made the system jump back up and shrink again). Where there's room to
+	# spare it's the room right of both panes, so the colony pane opening only moves the centre;
+	# narrower, it holds at SYSTEM_COMFORT_ROOM while the free area allows, then follows the free
+	# area, never below SYSTEM_MIN_ROOM (the system overflows the free area then).
+	var room := maxf(right - left_both, minf(right - left, SYSTEM_COMFORT_ROOM))
+	room = maxf(room, SYSTEM_MIN_ROOM)
 	if right - left < SYSTEM_MIN_ROOM * 0.5: # the panes cover nearly all of a small window
 		left = 0.0
 		right = view.x
