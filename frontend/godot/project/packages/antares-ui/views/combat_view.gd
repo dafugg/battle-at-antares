@@ -39,7 +39,14 @@ const PLAYER_COLORS := [
 const MONSTER_COLOR := Color(0.72, 0.76, 0.84)
 const AMBER := Color(0.95, 0.70, 0.24)
 const FIRE := Color(1.0, 0.48, 0.29)
-const HELD_COLOR := Color(0.96, 0.72, 0.26) # a held weapon's amber, plain weight (AMBER labels take the theme's bold Name)
+# A weapon's colours, as the original's weapon list (CMBTDRW1::Draw_Weapon_Status_Display, palette 3):
+# bright green when it can hit the hovered enemy, green ready, yellow held or used up this turn, red
+# off. The original's ready green (#388528) and off red (#950000) were drawn on black; lifted here
+# to read on the themes' panels.
+const WEAPON_HIT := Color8(0x6d, 0xde, 0x4c)
+const WEAPON_READY := Color8(0x4f, 0xae, 0x3c)
+const WEAPON_HELD := Color8(0xd6, 0xd2, 0x2c)
+const WEAPON_OFF := Color8(0xd0, 0x48, 0x3e)
 const ARMOR_COLOR := Color(0.79, 0.84, 0.92)
 const STRUCTURE_COLOR := Color(0.94, 0.42, 0.42)
 const SYSTEMS_COLOR := Color(0.95, 0.83, 0.42)
@@ -2618,12 +2625,10 @@ func _refresh_strip() -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		chip.add_child(v)
-		v.add_child(_label("%d × %s" % [count, String(weapon.get("name", ""))], 11))
 		var info := _weapon_status(weapon, targeted, lit)
-		var status := String(info[0])
-		var line := _arc_name(int(weapon.get("arc", 0))) + " · " + status
-		var status_label := _label(line, 10, _status_color(status, lit))
-		v.add_child(status_label)
+		var color := _weapon_color(weapon, lit)
+		v.add_child(_label("%d × %s" % [count, String(weapon.get("name", ""))], 11, color))
+		v.add_child(_label(_arc_name(int(weapon.get("arc", 0))) + " · " + String(info[0]), 10, color))
 		if info[1]:
 			chip.modulate = Color(1, 1, 1, 0.5)
 		chip.gui_input.connect(func(event: InputEvent): _weapons_input(event, slot if count > 0 else -1))
@@ -4552,11 +4557,12 @@ func _refresh_bridge() -> void:
 		glyph.custom_minimum_size = Vector2(20, 20)
 		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(glyph)
-		var name := _label("%d × %s" % [count, String(weapon.get("name", ""))], 12, SYSTEMS_COLOR if count == 0 else TEXT)
+		var color := _weapon_color(weapon, lit)
+		var name := _label("%d × %s" % [count, String(weapon.get("name", ""))], 12, color)
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name.clip_text = true
 		line.add_child(name)
-		line.add_child(_label(String(info[0]), 11, _status_color(String(info[0]), lit)))
+		line.add_child(_label(String(info[0]), 11, color))
 		if bool(info[1]):
 			row.modulate = Color(1, 1, 1, 0.5)
 		row.gui_input.connect(func(event: InputEvent):
@@ -4585,13 +4591,17 @@ func _weapon_status(weapon: Dictionary, targeted: bool, lit: bool) -> Array:
 	# 2026-11-24: a held weapon read "fired").
 	var active := int(weapon.get("active", 1))
 	var spent := bool(weapon.get("spent", false))
+	var kind := String(weapon.get("spent_kind", ""))
 	var ammo := int(weapon.get("ammo", 0))
 	var shots := int(weapon.get("shots_left", 0))
 	var status := ""
 	if count == 0:
 		status = "destroyed"
+	elif spent and kind == "recharging":
+		# A torpedo's ammo counts the turns until it can fire again.
+		return ["recharging · %d turn%s" % [ammo, "" if ammo == 1 else "s"], false]
 	elif spent:
-		status = "fired"
+		status = "empty" if kind == "empty" else "fired"
 	elif active == -1:
 		status = "off"
 	elif active == 0:
@@ -4602,20 +4612,41 @@ func _weapon_status(weapon: Dictionary, targeted: bool, lit: bool) -> Array:
 		status = "ready" + (" · %d shots" % shots if shots > 1 and shots != count else "")
 	if ammo > 0 and ammo < 99:
 		status += " · %d left" % ammo
-	# Held isn't faded: it's still there, only skipping the next volley (it shows in amber instead).
-	return [status, count == 0 or active == -1 or spent or (targeted and not lit)]
+	# Only a destroyed weapon fades: the colours tell the rest (_weapon_color).
+	return [status, count == 0]
 
 
-## A weapon status's colour: fire when it can hit the hovered enemy, yellow destroyed, amber held
-## (out of the next volley: the original drew held apart from off), else dim.
-func _status_color(status: String, lit: bool) -> Color:
-	if lit:
-		return FIRE
-	if status == "destroyed":
+## A weapon's colour (the WEAPON_ constants): destroyed in the systems' yellow, held or used up
+## this turn yellow, off red, bright green when it can hit the hovered enemy, else green.
+func _weapon_color(weapon: Dictionary, lit: bool) -> Color:
+	var active := int(weapon.get("active", 1))
+	if int(weapon.get("count", 0)) == 0:
 		return SYSTEMS_COLOR
-	if status.begins_with("held"):
-		return HELD_COLOR
-	return DIM
+	if bool(weapon.get("spent", false)) or active == 0:
+		return WEAPON_HELD
+	if active == -1:
+		return WEAPON_OFF
+	return WEAPON_HIT if lit else WEAPON_READY
+
+
+## The console's Ready/Held/Off button in its setting's colour: green, yellow or red lettering,
+## and for Ready a faint green wash with the theme's glow, in place of the theme's pressed look.
+func _tint_setting_button(button: Button, active: int) -> void:
+	var color: Color = {1: WEAPON_HIT, 0: WEAPON_HELD, -1: WEAPON_OFF}.get(active, WEAPON_HIT)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(key, color.lightened(0.15) if key == "font_hover_color" else color)
+	if active != 1:
+		return
+	button.add_theme_color_override("font_outline_color", Color(color, 0.45))
+	button.add_theme_constant_override("outline_size", button.get_theme_constant("glow", "Button"))
+	for state in ["normal", "hover", "focus"]:
+		var box := button.get_theme_stylebox(state) as StyleBoxFlat
+		if box == null:
+			continue
+		box = box.duplicate()
+		box.bg_color = box.bg_color.lerp(Color(color, box.bg_color.a), 0.18)
+		box.border_color = Color(color, 0.55)
+		button.add_theme_stylebox_override(state, box)
 
 
 ## The minimap (Bridge): the field, every ship in its side's colour, the planet, the camera's view.
@@ -4943,19 +4974,14 @@ func _refresh_console() -> void:
 		var active := int(weapon.get("active", 1))
 		var fire := _flat_button({1: "Ready", 0: "Held", -1: "Off"}.get(active, "Ready"), "", func(): _act({"action": "toggle_weapon", "slot": slot}))
 		fire.tooltip_text = "Click: ready, held (skips the next volley), off"
-		fire.theme_type_variation = &"Toggle"
-		fire.toggle_mode = true
-		fire.button_pressed = active == 1
 		fire.disabled = count == 0
 		fire.custom_minimum_size = Vector2(64, 24)
 		fire.add_theme_font_size_override("font_size", 12)
 		fire.mouse_filter = Control.MOUSE_FILTER_PASS # the wheel still scrolls the table
-		Themes.glowing(fire)
-		if active == 0: # held: amber lettering, apart from Off's plain one
-			fire.add_theme_color_override("font_color", HELD_COLOR)
-			fire.add_theme_color_override("font_hover_color", HELD_COLOR.lightened(0.15))
+		_tint_setting_button(fire, active)
 		line.add_child(fire)
-		var name := _label("%d × %s" % [count, String(weapon.get("name", ""))], 13, FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
+		var color := _weapon_color(weapon, lit)
+		var name := _label("%d × %s" % [count, String(weapon.get("name", ""))], 13, color)
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name.clip_text = true
 		line.add_child(name)
@@ -4964,7 +4990,7 @@ func _refresh_console() -> void:
 		glyph.custom_minimum_size = Vector2(28, 20)
 		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(glyph)
-		var status := _label(String(info[0]), 12, _status_color(String(info[0]), lit))
+		var status := _label(String(info[0]), 12, color)
 		status.custom_minimum_size.x = 100
 		status.clip_text = true
 		line.add_child(status)

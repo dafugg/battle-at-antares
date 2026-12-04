@@ -231,8 +231,12 @@ namespace antares::combat {
                 // left, a launcher without ammo, a torpedo loading (owner 2026-11-22: fired weapons
                 // still showed ready).
                 const uint8_t kind = TECHDATA::weapons[slot.weapon_id].type;
-                weapon.Bool("spent", ((kind == WEAPON_TYPE_MISSILE || kind == WEAPON_TYPE_BOMB || kind == WEAPON_TYPE_FIGHTER) && slot.ammo == 0) ||
-                    (kind == WEAPON_TYPE_TORPEDO && slot.ammo > 0) || (slot.shots_left == 0 && slot.status != 1));
+                const bool empty = (kind == WEAPON_TYPE_MISSILE || kind == WEAPON_TYPE_BOMB || kind == WEAPON_TYPE_FIGHTER) && slot.ammo == 0;
+                const bool recharging = kind == WEAPON_TYPE_TORPEDO && slot.ammo > 0; // ammo: turns until it can fire
+                const bool fired = slot.shots_left == 0 && slot.status != 1;
+                weapon.Bool("spent", empty || recharging || fired);
+                // Which of those: out of ammo for the battle, a torpedo reloading, or its shots used this turn.
+                weapon.Str("spent_kind", empty ? "empty" : recharging ? "recharging" : fired ? "fired" : "");
             }
             item.Int("marines", ship.marine_count);
             item.Int("crew", ship.crew_quality);
