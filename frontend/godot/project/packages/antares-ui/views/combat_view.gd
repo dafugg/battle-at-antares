@@ -2612,7 +2612,9 @@ func _refresh_strip() -> void:
 		var lit := targeted and in_arc.has(slot)
 		var chip := _panel(_weapon_row_variation(lit))
 		# Up to 8 weapon slots must fit: the theme's chip with tighter padding.
-		var chip_box: StyleBox = chip.get_theme_stylebox("panel", _weapon_row_variation(lit))
+		# From this view (in the tree, so the theme's box): the new chip isn't yet, and asked itself
+		# it gave Godot's default flat box (chrome showed a glass-style chip, text over its edge).
+		var chip_box: StyleBox = get_theme_stylebox("panel", _weapon_row_variation(lit))
 		if chip_box != null:
 			chip_box = _lit_weapon_box(chip_box, lit)
 			chip_box.content_margin_left = 7
@@ -4547,7 +4549,7 @@ func _refresh_bridge() -> void:
 		var lit := targeted and in_arc.has(slot)
 		var info := _weapon_status(weapon, targeted, lit)
 		var row := _panel(_weapon_row_variation(lit))
-		var row_box: StyleBox = row.get_theme_stylebox("panel", _weapon_row_variation(lit))
+		var row_box: StyleBox = get_theme_stylebox("panel", _weapon_row_variation(lit)) # from this view: see the chips
 		if row_box != null and lit:
 			row.add_theme_stylebox_override("panel", _lit_weapon_box(row_box, lit))
 		row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
