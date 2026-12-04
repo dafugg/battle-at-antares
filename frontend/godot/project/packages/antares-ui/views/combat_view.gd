@@ -39,6 +39,7 @@ const PLAYER_COLORS := [
 const MONSTER_COLOR := Color(0.72, 0.76, 0.84)
 const AMBER := Color(0.95, 0.70, 0.24)
 const FIRE := Color(1.0, 0.48, 0.29)
+const HELD_COLOR := Color(0.96, 0.72, 0.26) # a held weapon's amber, plain weight (AMBER labels take the theme's bold Name)
 const ARMOR_COLOR := Color(0.79, 0.84, 0.92)
 const STRUCTURE_COLOR := Color(0.94, 0.42, 0.42)
 const SYSTEMS_COLOR := Color(0.95, 0.83, 0.42)
@@ -2621,7 +2622,7 @@ func _refresh_strip() -> void:
 		var info := _weapon_status(weapon, targeted, lit)
 		var status := String(info[0])
 		var line := _arc_name(int(weapon.get("arc", 0))) + " · " + status
-		var status_label := _label(line, 10, FIRE if lit else (SYSTEMS_COLOR if status == "destroyed" else DIM))
+		var status_label := _label(line, 10, _status_color(status, lit))
 		v.add_child(status_label)
 		if info[1]:
 			chip.modulate = Color(1, 1, 1, 0.5)
@@ -4555,7 +4556,7 @@ func _refresh_bridge() -> void:
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name.clip_text = true
 		line.add_child(name)
-		line.add_child(_label(String(info[0]), 11, FIRE if lit else (SYSTEMS_COLOR if count == 0 else DIM)))
+		line.add_child(_label(String(info[0]), 11, _status_color(String(info[0]), lit)))
 		if bool(info[1]):
 			row.modulate = Color(1, 1, 1, 0.5)
 		row.gui_input.connect(func(event: InputEvent):
@@ -4601,7 +4602,20 @@ func _weapon_status(weapon: Dictionary, targeted: bool, lit: bool) -> Array:
 		status = "ready" + (" · %d shots" % shots if shots > 1 and shots != count else "")
 	if ammo > 0 and ammo < 99:
 		status += " · %d left" % ammo
-	return [status, count == 0 or active != 1 or spent or (targeted and not lit)]
+	# Held isn't faded: it's still there, only skipping the next volley (it shows in amber instead).
+	return [status, count == 0 or active == -1 or spent or (targeted and not lit)]
+
+
+## A weapon status's colour: fire when it can hit the hovered enemy, yellow destroyed, amber held
+## (out of the next volley: the original drew held apart from off), else dim.
+func _status_color(status: String, lit: bool) -> Color:
+	if lit:
+		return FIRE
+	if status == "destroyed":
+		return SYSTEMS_COLOR
+	if status.begins_with("held"):
+		return HELD_COLOR
+	return DIM
 
 
 ## The minimap (Bridge): the field, every ship in its side's colour, the planet, the camera's view.
@@ -4937,6 +4951,9 @@ func _refresh_console() -> void:
 		fire.add_theme_font_size_override("font_size", 12)
 		fire.mouse_filter = Control.MOUSE_FILTER_PASS # the wheel still scrolls the table
 		Themes.glowing(fire)
+		if active == 0: # held: amber lettering, apart from Off's plain one
+			fire.add_theme_color_override("font_color", HELD_COLOR)
+			fire.add_theme_color_override("font_hover_color", HELD_COLOR.lightened(0.15))
 		line.add_child(fire)
 		var name := _label("%d × %s" % [count, String(weapon.get("name", ""))], 13, FIRE if lit else (SYSTEMS_COLOR if count == 0 else TEXT))
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4947,7 +4964,7 @@ func _refresh_console() -> void:
 		glyph.custom_minimum_size = Vector2(28, 20)
 		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(glyph)
-		var status := _label(String(info[0]), 12, FIRE if lit else DIM)
+		var status := _label(String(info[0]), 12, _status_color(String(info[0]), lit))
 		status.custom_minimum_size.x = 100
 		status.clip_text = true
 		line.add_child(status)
