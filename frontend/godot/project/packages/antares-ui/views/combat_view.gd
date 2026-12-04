@@ -4610,9 +4610,9 @@ func _fill_systems(box: VBoxContainer, ship: Dictionary, font_size: int) -> void
 		var damaged := bool(special.get("damaged", false))
 		var name := String(special.get("name", ""))
 		var text := name + (" (damaged)" if damaged else "") + (", " if i < specials.size() - 1 else "")
-		var tip := String(special.get("description", ""))
-		if tip == "":
-			tip = name
+		var tip := name
+		if String(special.get("description", "")) != "":
+			tip += "\n" + String(special.description)
 		if damaged:
 			tip += "\nDamaged: not working until repaired"
 		flow.add_child(_with_tip(_label(text, font_size, SYSTEMS_COLOR if damaged else DIM), tip, int(special.get("help", -1))))
