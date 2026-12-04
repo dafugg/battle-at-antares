@@ -4206,7 +4206,9 @@ func _panel_beside() -> Control:
 func _pinned_panel() -> Control:
 	for panel_name: String in ["colonies_panel", "planets_panel"]:
 		var panel: Control = _views.get(panel_name)
-		if panel != null and panel.visible and panel.pinned:
+		# Not one sliding out: closing a pinned panel over an open system re-frames the system in
+		# the room the panel leaves (owner 2026-12-03: it stayed framed beside the closing panel).
+		if panel != null and panel.visible and panel.pinned and not panel._closing:
 			return panel
 	return null
 
