@@ -4190,11 +4190,13 @@ func _restore_pinned() -> void:
 ## The Colonies or Planets panel when it is open and pinned (WP3.12), or null.
 ## The Colonies or Planets panel open beside the panes: pinned (WP3.12), or opened while a system was
 ## open (the system stays: it is framed in the room left of the panel). Not one sliding out.
-func _panel_beside() -> Control:
+## `framing`: a system is being framed, its pane perhaps still opening (a star clicked with the
+## panel open): the open panel counts already (owner 2026-12-04: the system was framed behind it).
+func _panel_beside(framing := false) -> Control:
 	var pinned := _pinned_panel()
 	if pinned != null:
 		return pinned
-	if not _views.has("system_pane") or not _views.system_pane.visible:
+	if not framing and (not _views.has("system_pane") or not _views.system_pane.visible):
 		return null
 	for panel_name: String in ["colonies_panel", "planets_panel"]:
 		var panel: Control = _views.get(panel_name)
@@ -4448,7 +4450,7 @@ func _frame_system(star_id: int) -> void:
 	# panes and the panel where that leaves room for it, smaller than usual if need be (the map
 	# can't draw over the panel).
 	var room_floor := view.x * 0.3
-	var pinned: Control = _panel_beside()
+	var pinned: Control = _panel_beside(true)
 	if pinned != null and pinned.rest_left() - 8.0 - left >= PINNED_SYSTEM_ROOM:
 		right = minf(right, pinned.rest_left() - 8.0)
 		room_floor = minf(room_floor, PINNED_SYSTEM_ROOM)
