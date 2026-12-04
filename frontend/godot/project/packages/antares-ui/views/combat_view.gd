@@ -4570,7 +4570,7 @@ func _refresh_bridge() -> void:
 
 ## The acting ship's computer, drive, shield and specials (the Bridge card and the console), dim, one
 ## line each and the specials flowing on: each tells what it does on hover (a special's line is the
-## design screen's), and opens the game's help on a right click, as on the scan card.
+## design screen's); a right click opens the game's help.
 func _fill_systems(box: VBoxContainer, ship: Dictionary, font_size: int) -> void:
 	var scan: Dictionary = ship.get("scan", {})
 	# Rebuilt only when something in it changed: a refresh under the pointer would drop its tooltip.
@@ -4618,11 +4618,12 @@ func _fill_systems(box: VBoxContainer, ship: Dictionary, font_size: int) -> void
 		flow.add_child(_with_tip(_label(text, font_size, SYSTEMS_COLOR if damaged else DIM), tip, int(special.get("help", -1))))
 
 
-## `control` with `tip` on hover and, with a help topic, the game's help on a right click.
+## `control` with `tip` on hover, as the rest of the battle screen; with a help topic, a right click
+## also opens the game's help, unannounced, as on the Research panel.
 func _with_tip(control: Control, tip: String, topic: int) -> Control:
 	_with_help(control, topic)
 	control.mouse_filter = Control.MOUSE_FILTER_STOP
-	control.tooltip_text = tip + ("\nRight click: what it does" if topic >= 0 else "")
+	control.tooltip_text = tip
 	return control
 
 
