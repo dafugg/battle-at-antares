@@ -4197,8 +4197,6 @@ func _pinned_panel() -> Control:
 	return null
 
 
-## The narrowest space a system is framed in beside a pinned panel (else it goes behind it).
-const PINNED_SYSTEM_ROOM := 280.0
 
 
 ## A pinned panel fades out while panes cover a good part of it (their glass would show its rows
@@ -4361,6 +4359,7 @@ func _show_system_result(star_id: int, result: Dictionary, fly: bool) -> void:
 ## system pane, and the colony pane when it is open: WP3.4).
 const SYSTEM_ZOOM_CLOSER := 1.2 * 1.2 # two wheel notches (galaxy.gd's 1.2 a notch)
 const SYSTEM_ROOM_PER_HEIGHT := 1.15
+const SYSTEM_MIN_ROOM := 280.0 # the least room a framed system gets: its orbits stay clear of the star
 
 
 ## A system-zoom popup's system: centred in the map's free width (the screen less the side tabs),
@@ -4421,17 +4420,19 @@ func _frame_system(star_id: int) -> void:
 		for b in tabs.find_children("*", "Button", true, false):
 			if (b as Control).is_visible_in_tree():
 				right = minf(right, (b as Control).get_global_rect().position.x - 8.0)
-	# A pinned panel (WP3.12): the system between the panes and the panel where that leaves room
-	# for it, smaller than usual if need be (the map can't draw over the panel).
-	var room_floor := view.x * 0.3
+	# A pinned panel (WP3.12): the system between the panes and the panel.
 	var pinned: Control = _pinned_panel()
-	if pinned != null and pinned.rest_left() - 8.0 - left >= PINNED_SYSTEM_ROOM:
+	if pinned != null:
 		right = minf(right, pinned.rest_left() - 8.0)
-		room_floor = minf(room_floor, PINNED_SYSTEM_ROOM)
-	if right - left < room_floor: # a small window: the panes cover most of it
+	# The room follows the window smoothly and never goes below SYSTEM_MIN_ROOM (owner 2026-12-03:
+	# narrowing the window with a panel open shrank the orbits until they hid behind the star, which
+	# keeps its size, then each threshold that switched to another room made the system jump back up
+	# and shrink again). It's the room right of both panes, so the colony pane opening only moves the
+	# centre; where that's less than the minimum, the system overflows the free area.
+	var room := maxf(right - left_both, SYSTEM_MIN_ROOM)
+	if right - left < SYSTEM_MIN_ROOM * 0.5: # the panes cover nearly all of a small window
 		left = 0.0
 		right = view.x
-	var room := right - left_both if right - left_both >= room_floor else right - left
 	# Never wider than the height allows (owner, 2026-11-14: on a 32:9 window the free width
 	# zoomed the system in past its art, muddy); a 16:9 screen's room is about this already.
 	room = minf(room, view.y * SYSTEM_ROOM_PER_HEIGHT)
