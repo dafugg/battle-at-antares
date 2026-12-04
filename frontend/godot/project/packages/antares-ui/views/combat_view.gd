@@ -1791,7 +1791,7 @@ func _act(action: Dictionary) -> void:
 
 # ---- HUD (owner 2026-11-21: the active theme, not B4's fixed glass; initiative centred at the
 # top, the acting ship and its weapons centred at the bottom with Wait / Done / End turn in a row
-# above them). Panels are the theme's Pane, chips its Row (RowOpen when lit), buttons its own,
+# above them). Panels are the theme's Pane, chips its Row (outlined green when lit), buttons its own,
 # labels Name / Dim / Section. Colours that mean something (fire, damage, sides) stay. ----
 
 const ARC_NAMES := {1: "front", 2: "front wide", 3: "front wide", 4: "rear wide", 8: "rear", 12: "rear wide", 15: "all round", 16: "all round"}
@@ -2610,11 +2610,11 @@ func _refresh_strip() -> void:
 		var count := int(weapon.get("count", 0))
 		var targeted := _hover_ship >= 0 and not _mine(_ship(_hover_ship))
 		var lit := targeted and in_arc.has(slot)
-		var chip := _panel(&"RowOpen" if lit else &"Row")
+		var chip := _panel(_weapon_row_variation(lit))
 		# Up to 8 weapon slots must fit: the theme's chip with tighter padding.
-		var chip_box: StyleBox = chip.get_theme_stylebox("panel", &"RowOpen" if lit else &"Row")
+		var chip_box: StyleBox = chip.get_theme_stylebox("panel", _weapon_row_variation(lit))
 		if chip_box != null:
-			chip_box = chip_box.duplicate()
+			chip_box = _lit_weapon_box(chip_box, lit)
 			chip_box.content_margin_left = 7
 			chip_box.content_margin_right = 7
 			chip_box.content_margin_top = 4
@@ -4546,7 +4546,10 @@ func _refresh_bridge() -> void:
 		var count := int(weapon.get("count", 0))
 		var lit := targeted and in_arc.has(slot)
 		var info := _weapon_status(weapon, targeted, lit)
-		var row := _panel(&"RowOpen" if lit else &"Row")
+		var row := _panel(_weapon_row_variation(lit))
+		var row_box: StyleBox = row.get_theme_stylebox("panel", _weapon_row_variation(lit))
+		if row_box != null and lit:
+			row.add_theme_stylebox_override("panel", _lit_weapon_box(row_box, lit))
 		row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		row.tooltip_text = "Click: ready, held (skips the next volley), off"
 		var line := HBoxContainer.new()
@@ -4627,6 +4630,24 @@ func _weapon_color(weapon: Dictionary, lit: bool) -> Color:
 	if active == -1:
 		return WEAPON_OFF
 	return WEAPON_HIT if lit else WEAPON_READY
+
+
+## A weapon chip's or row's theme type: the plain Row; a weapon that can hit the hovered enemy is
+## outlined in its green (_lit_weapon_box) instead of the theme's RowOpen (amber in Glass), unless
+## the theme draws rows from images, when RowOpen stays its highlight.
+func _weapon_row_variation(lit: bool) -> StringName:
+	return &"RowOpen" if lit and not (get_theme_stylebox("panel", &"Row") is StyleBoxFlat) else &"Row"
+
+
+## A copy of a weapon chip's or row's box; outlined in the "can hit" green when lit.
+func _lit_weapon_box(box: StyleBox, lit: bool) -> StyleBox:
+	var copy := box.duplicate() as StyleBox
+	var flat := copy as StyleBoxFlat
+	if lit and flat != null:
+		flat.border_color = Color(WEAPON_HIT, 0.85)
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			flat.set_border_width(side, maxi(flat.get_border_width(side), 1))
+	return copy
 
 
 ## The console's Ready/Held/Off button in its setting's colour: green, yellow or red lettering,
