@@ -61,6 +61,8 @@ namespace antares::commands::internal {
     std::string Leader_Card_Json(int16_t leader_idx, int16_t owner);
     // A system special's description (the discovery window's text), read from its file.
     std::string Special_Description(int16_t special);
+    // A ship special's one-line description, as the design screen prints it (TECHDESC.LBX entry 1).
+    std::string Ship_Special_Description(int16_t special);
     // The `system` query's answer for a star, as JSON (popups that zoom into a system).
     std::string System_Json(int16_t star);
     // The `potential_colony` answer for a planet as JSON, or "" for a gas giant (popups carry it).

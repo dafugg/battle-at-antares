@@ -911,6 +911,14 @@ namespace antares::commands::internal {
 
     } // namespace
 
+    std::string Ship_Special_Description(int16_t special) {
+        if (special < 0 || special >= k_special_ids) {
+            return "";
+        }
+        Load_Text();
+        return Utf8(s_special_desc[special], 100);
+    }
+
     void Add_Design_Entries(std::vector<s_entry>* table) {
         const uint64_t galaxy = Screen_Bit(SCREEN_MAIN);
         table->push_back({"design_open", e_kind::command, galaxy, 0, "slot: 0-5", Design_Open});

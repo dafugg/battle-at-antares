@@ -313,6 +313,7 @@ namespace antares::combat {
                     special.Str("name", Utf8(TECHDATA::specials[k].name, 60));
                     special.Bool("damaged", struct_::Test_Bit_Field(const_cast<uint8_t*>(ship.special_device_damage_flags), k) != 0);
                     special.Int("help", TECHDATA::specials[k].tech_app_id);
+                    special.Str("description", commands::internal::Ship_Special_Description((int16_t)k));
                 }
             }
         }

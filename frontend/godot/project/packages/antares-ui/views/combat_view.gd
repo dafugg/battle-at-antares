@@ -4318,7 +4318,7 @@ var _bridge_bars: Control
 var _bridge_values: Label
 var _bridge_scroll: ScrollContainer
 var _bridge_weapons: VBoxContainer
-var _bridge_systems: Label
+var _bridge_systems: VBoxContainer
 var _bridge_ship := -1 # the ship the card shows
 var _minimap: PanelContainer
 var _minimap_draw: Control
@@ -4417,8 +4417,8 @@ func _build_bridge() -> void:
 	_bridge_weapons.add_theme_constant_override("separation", 3)
 	_bridge_weapons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bridge_scroll.add_child(_bridge_weapons)
-	_bridge_systems = _label("", 12, DIM)
-	_bridge_systems.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bridge_systems = VBoxContainer.new()
+	_bridge_systems.add_theme_constant_override("separation", 0)
 	_bridge_systems.custom_minimum_size = Vector2(BRIDGE_WIDTH, 0)
 	v.add_child(_bridge_systems)
 
@@ -4565,15 +4565,65 @@ func _refresh_bridge() -> void:
 			if b != null and b.button_index == MOUSE_BUTTON_LEFT:
 				accept_event())
 		_bridge_weapons.add_child(row)
-	var sys := []
-	for key: Array in [["computer", "Computer"], ["drive", "Drive"], ["shield", "Shield"]]:
-		if scan.has(key[0]) and String(scan[key[0]]) != "":
-			sys.append("%s: %s" % [key[1], String(scan[key[0]])])
-	var specials: Array = (scan.get("specials", []) as Array).map(func(s: Dictionary) -> String:
-		return String(s.get("name", "")) + (" (damaged)" if bool(s.get("damaged", false)) else ""))
-	if not specials.is_empty():
-		sys.append(", ".join(specials))
-	_bridge_systems.text = "\n".join(sys)
+	_fill_systems(_bridge_systems, acting, 12)
+
+
+## The acting ship's computer, drive, shield and specials (the Bridge card and the console), dim, one
+## line each and the specials flowing on: each tells what it does on hover (a special's line is the
+## design screen's), and opens the game's help on a right click, as on the scan card.
+func _fill_systems(box: VBoxContainer, ship: Dictionary, font_size: int) -> void:
+	var scan: Dictionary = ship.get("scan", {})
+	# Rebuilt only when something in it changed: a refresh under the pointer would drop its tooltip.
+	var key := str([scan.get("computer"), scan.get("drive"), scan.get("shield"), scan.get("specials"), scan.get("attack"),
+		scan.get("speed"), ship.get("shield", {}).get("max")]) if not ship.is_empty() else ""
+	if box.get_meta("shown", null) == key:
+		return
+	box.set_meta("shown", key)
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	if ship.is_empty():
+		return
+	var helps: Dictionary = scan.get("help", {})
+	var shield_max := int((ship.get("shield", {}) as Dictionary).get("max", 0))
+	var parts := [
+		["computer", "Computer", "%s %d" % [String(scan.get("attack_label", "Beam OCV")), int(scan.get("attack", 0))]],
+		["drive", "Drive", "Combat speed %d" % int(scan.get("speed", 0))],
+		["shield", "Shield", "No shield" if shield_max <= 0 else "Up to %d on each side" % shield_max],
+	]
+	for part: Array in parts:
+		var name := String(scan.get(part[0], ""))
+		if name == "":
+			continue
+		var line := _label("%s: %s" % [part[1], name], font_size, DIM)
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(_with_tip(line, "%s\n%s" % [name, part[2]], int(helps.get(part[0], -1))))
+	var specials: Array = scan.get("specials", [])
+	if specials.is_empty():
+		return
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 0)
+	flow.add_theme_constant_override("v_separation", 0)
+	box.add_child(flow)
+	for i in specials.size():
+		var special: Dictionary = specials[i]
+		var damaged := bool(special.get("damaged", false))
+		var name := String(special.get("name", ""))
+		var text := name + (" (damaged)" if damaged else "") + (",  " if i < specials.size() - 1 else "")
+		var tip := String(special.get("description", ""))
+		if tip == "":
+			tip = name
+		if damaged:
+			tip += "\nDamaged: not working until repaired"
+		flow.add_child(_with_tip(_label(text, font_size, SYSTEMS_COLOR if damaged else DIM), tip, int(special.get("help", -1))))
+
+
+## `control` with `tip` on hover and, with a help topic, the game's help on a right click.
+func _with_tip(control: Control, tip: String, topic: int) -> Control:
+	_with_help(control, topic)
+	control.mouse_filter = Control.MOUSE_FILTER_STOP
+	control.tooltip_text = tip + ("\nRight click: what it does" if topic >= 0 else "")
+	return control
 
 
 ## A weapon's status line and whether it reads dim (the strip's chips and the bridge card's rows).
@@ -4727,7 +4777,9 @@ var _console_arcs: Control
 var _console_bars: Control
 var _console_weapons: VBoxContainer
 var _console_scroll: ScrollContainer
-var _console_systems: Label
+var _console_systems: VBoxContainer # the main stats, then the systems
+var _console_values: Label
+var _console_parts: VBoxContainer
 var _console_buttons: VBoxContainer
 var _console_target: MarginContainer
 var _console_rule: Control
@@ -4819,13 +4871,18 @@ func _build_console() -> void:
 	_console_weapons.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_console_scroll.add_child(_console_weapons)
 	row.add_child(VSeparator.new())
-	# Systems and specials.
-	_console_systems = _label("", 11, DIM)
-	_console_systems.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# The main stats, then the systems and specials: the Bridge card's two blocks, in one column.
+	_console_systems = VBoxContainer.new()
+	_console_systems.add_theme_constant_override("separation", 6)
 	_console_systems.custom_minimum_size = Vector2(100, 0)
 	_console_systems.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_console_systems.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	row.add_child(_console_systems)
+	_console_values = _label("", 11)
+	_console_values.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_console_systems.add_child(_console_values)
+	_console_parts = VBoxContainer.new()
+	_console_parts.add_theme_constant_override("separation", 0)
+	_console_systems.add_child(_console_parts)
 	# A thick partition, the screen frame's bar (drawn by _draw_frame), between the ship's side and
 	# the battle's: the hover area and the log (owner 2026-11-24).
 	_console_rule = Control.new()
@@ -4900,6 +4957,7 @@ func _refresh_console() -> void:
 		(c as CanvasItem).modulate.a = 1.0 if mine else 0.0
 	_refresh_fleets()
 	if not mine:
+		_fill_systems(_console_parts, {}, 11) # hidden: nothing left to hover
 		return
 	_console_ship = index
 	var scan: Dictionary = acting.get("scan", {})
@@ -4952,19 +5010,12 @@ func _refresh_console() -> void:
 		status.clip_text = true
 		line.add_child(status)
 		_console_weapons.add_child(line)
-	var lines := []
 	var armor: Dictionary = acting.get("armor", {})
 	var structure: Dictionary = acting.get("structure", {})
-	lines.append("Armour %d / %d   Structure %d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0)), int(structure.get("now", 0)), int(structure.get("max", 0))])
-	lines.append("%d moves%s" % [int(acting.get("moves", 0)), ("   ·   marines %d" % int(acting.get("marines", 0))) if int(acting.get("marines", 0)) > 0 else ""])
-	for key: Array in [["computer", "Computer"], ["drive", "Drive"], ["shield", "Shield"]]:
-		if scan.has(key[0]) and String(scan[key[0]]) != "":
-			lines.append("%s: %s" % [key[1], String(scan[key[0]])])
-	var specials: Array = (scan.get("specials", []) as Array).map(func(s: Dictionary) -> String:
-		return String(s.get("name", "")) + (" (damaged)" if bool(s.get("damaged", false)) else ""))
-	if not specials.is_empty():
-		lines.append(", ".join(specials))
-	_console_systems.text = "\n".join(lines)
+	_console_values.text = "Armour %d / %d   Structure %d / %d\n%d moves%s" % [int(armor.get("now", 0)), int(armor.get("max", 0)),
+		int(structure.get("now", 0)), int(structure.get("max", 0)), int(acting.get("moves", 0)),
+		("   ·   marines %d" % int(acting.get("marines", 0))) if int(acting.get("marines", 0)) > 0 else ""]
+	_fill_systems(_console_parts, acting, 11)
 
 
 ## A weapon's fire setting: the game's toggle steps On -> Once -> Off -> On, one step a message.
