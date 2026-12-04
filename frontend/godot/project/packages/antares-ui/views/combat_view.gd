@@ -2610,18 +2610,7 @@ func _refresh_strip() -> void:
 		var count := int(weapon.get("count", 0))
 		var targeted := _hover_ship >= 0 and not _mine(_ship(_hover_ship))
 		var lit := targeted and in_arc.has(slot)
-		var chip := _panel(_weapon_row_variation(lit))
-		# Up to 8 weapon slots must fit: the theme's chip with tighter padding.
-		# From this view (in the tree, so the theme's box): the new chip isn't yet, and asked itself
-		# it gave Godot's default flat box (chrome showed a glass-style chip, text over its edge).
-		var chip_box: StyleBox = get_theme_stylebox("panel", _weapon_row_variation(lit))
-		if chip_box != null:
-			chip_box = _lit_weapon_box(chip_box, lit)
-			chip_box.content_margin_left = 7
-			chip_box.content_margin_right = 7
-			chip_box.content_margin_top = 4
-			chip_box.content_margin_bottom = 4
-			chip.add_theme_stylebox_override("panel", chip_box)
+		var chip := _panel(&"Row")
 		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		chip.tooltip_text = "Click: ready, held (skips the next volley), off"
 		var v := VBoxContainer.new()
@@ -2635,6 +2624,7 @@ func _refresh_strip() -> void:
 			chip.modulate = Color(1, 1, 1, 0.5)
 		chip.gui_input.connect(func(event: InputEvent): _weapons_input(event, slot if count > 0 else -1))
 		_strip_weapons.add_child(chip)
+		_style_weapon_box(chip, lit, true) # up to 8 weapon slots must fit: tighter padding
 		_weapon_chips[slot] = chip
 
 
@@ -4548,10 +4538,7 @@ func _refresh_bridge() -> void:
 		var count := int(weapon.get("count", 0))
 		var lit := targeted and in_arc.has(slot)
 		var info := _weapon_status(weapon, targeted, lit)
-		var row := _panel(_weapon_row_variation(lit))
-		var row_box: StyleBox = get_theme_stylebox("panel", _weapon_row_variation(lit)) # from this view: see the chips
-		if row_box != null and lit:
-			row.add_theme_stylebox_override("panel", _lit_weapon_box(row_box, lit))
+		var row := _panel(&"Row")
 		row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		row.tooltip_text = "Click: ready, held (skips the next volley), off"
 		var line := HBoxContainer.new()
@@ -4577,6 +4564,7 @@ func _refresh_bridge() -> void:
 			if b != null and b.button_index == MOUSE_BUTTON_LEFT:
 				accept_event())
 		_bridge_weapons.add_child(row)
+		_style_weapon_box(row, lit, false)
 	var sys := []
 	for key: Array in [["computer", "Computer"], ["drive", "Drive"], ["shield", "Shield"]]:
 		if scan.has(key[0]) and String(scan[key[0]]) != "":
@@ -4635,22 +4623,33 @@ func _weapon_color(weapon: Dictionary, lit: bool) -> Color:
 	return WEAPON_HIT if lit else WEAPON_READY
 
 
-## A weapon chip's or row's theme type: the plain Row; a weapon that can hit the hovered enemy is
-## outlined in its green (_lit_weapon_box) instead of the theme's RowOpen (amber in Glass), unless
-## the theme draws rows from images, when RowOpen stays its highlight.
-func _weapon_row_variation(lit: bool) -> StringName:
-	return &"RowOpen" if lit and not (get_theme_stylebox("panel", &"Row") is StyleBoxFlat) else &"Row"
-
-
-## A copy of a weapon chip's or row's box; outlined in the "can hit" green when lit.
-func _lit_weapon_box(box: StyleBox, lit: bool) -> StyleBox:
+## A weapon chip's or row's box, once it is in the tree: only then does it resolve its theme box
+## (owner 2026-12-04: asked before, a new chip got Godot's default flat box, and the combat view an
+## empty one; Chrome showed a glass-style chip, then none). A weapon that can hit the hovered enemy
+## is outlined in the "can hit" green where the theme draws rows as flat boxes (Glass: its RowOpen
+## is amber); a theme drawing them from images keeps its RowOpen. `tight`: the Clear Field chips'
+## smaller padding.
+func _style_weapon_box(panel: PanelContainer, lit: bool, tight: bool) -> void:
+	panel.remove_theme_stylebox_override("panel")
+	var box := panel.get_theme_stylebox("panel")
+	if lit and not (box is StyleBoxFlat):
+		panel.theme_type_variation = &"RowOpen"
+		box = panel.get_theme_stylebox("panel")
+	var flat_lit := lit and box is StyleBoxFlat
+	if box == null or not (tight or flat_lit):
+		return
 	var copy := box.duplicate() as StyleBox
-	var flat := copy as StyleBoxFlat
-	if lit and flat != null:
+	if flat_lit:
+		var flat := copy as StyleBoxFlat
 		flat.border_color = Color(WEAPON_HIT, 0.85)
 		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 			flat.set_border_width(side, maxi(flat.get_border_width(side), 1))
-	return copy
+	if tight:
+		copy.content_margin_left = 7
+		copy.content_margin_right = 7
+		copy.content_margin_top = 4
+		copy.content_margin_bottom = 4
+	panel.add_theme_stylebox_override("panel", copy)
 
 
 ## The console's Ready/Held/Off button in its setting's colour: green, yellow or red lettering,
