@@ -2121,7 +2121,7 @@ namespace COMBINIT {
             if (MOX::apply_damage_to_planet == 1) {
                 MOX::cur_ship = i;
             }
-            antares::combat::Effect("damage", {{"ship", i}, {"armor", total_damage}, {"structure", struct_damage_total}});
+            antares::combat::Effect("damage", {{"ship", i}, {"damage", total_damage}, {"shield", struct_damage_total}});
             if (MOX::apply_damage_to_planet == 1 && antares::combat::Legacy_Draws()) {
                 if (CMBTDRW1::Ship_Completely_On_Screen(i) == 0) {
                     COMBINIT::Snap_Center_Combat_Screen(ship->x, ship->y);

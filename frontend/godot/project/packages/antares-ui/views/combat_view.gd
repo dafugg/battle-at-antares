@@ -111,6 +111,9 @@ var smoke_hold := false # the smoke freezes effects and the awaited animation to
 # Spike 3.9: volleys arrive captured from the legacy drawing (sprite "capture", entry); they carry
 # legacy's own damage numbers and shield hits, so the state-diff ones are left out.
 var _captures_seen := false
+## Ships whose damage the current event reports itself (a "damage" event, a beam volley's hits): the
+## state's health change shows no second number for them.
+var _reported_damage := {}
 const CAPTURE_FRAME_TIME := 0.06 # legacy's measured pace (ms per frame of the beam loop: ~60)
 const MOVE_STEP_TIME := 0.012 # seconds per legacy move step (2 px); tuned with the ships (3.9f)
 const TURN_STEP_TIME := 0.05 # seconds per 22.5 degree facing step
@@ -349,8 +352,18 @@ func on_animate(id: int, request: Dictionary) -> void:
 	_log_event(event)
 	if event.has("capture"):
 		_captures_seen = true # before the state: its damage and shield hits are in the capture
+	_reported_damage.clear()
+	if event_kind == "damage":
+		_reported_damage[int(event.get("ship", -1))] = true
+	elif event_kind == "beam" and not bool(event.get("missile", false)):
+		_reported_damage[int(event.get("to", -1))] = true
 	if not st.is_empty():
 		show_state(st)
+	_reported_damage.clear()
+	if visible and event_kind == "damage":
+		# The game's damage message (Add_Damage_Indicator_For_Ship): what got past the shields, a
+		# colony's hits as well (they leave its defences' bar where it was), and what the shield took.
+		_damage_number(int(event.get("ship", -1)), int(event.get("damage", 0)), 0.0, int(event.get("shield", 0)))
 	if visible:
 		_frame_enemy_fire(event)
 		var index := int(event.get("ship", -1))
@@ -3882,6 +3895,10 @@ const BEAM_COLORS := [["laser", Color(1.0, 0.25, 0.2)], ["fusion", Color(1.0, 0.
 const PROJECTILE_WORDS := ["mass driver", "gauss", "mauler", "plasma torpedo"]
 const SHOT_GAP := 0.06 # seconds between the shots of one weapon
 const SHOT_LIFE := 0.28
+const DAMAGE_COLOR := Color(1.0, 0.45, 0.4) # a damage number: what got past the shields
+const SHIELD_HIT_COLOR := Color(0.6, 1.0, 0.8) # what a shield took, as its arc's flash
+const DAMAGE_STACK_TIME := 0.6 # a damage number this young still sits where the next would start
+const DAMAGE_STACK_GAP := 18.0 # screen pixels between stacked damage numbers
 
 
 func _beam_color(name: String) -> Color:
@@ -3922,6 +3939,8 @@ func play_event(event: Dictionary) -> float:
 				"missile": missile, "point": point, "jitter": jitter, "color": _beam_color(name), "projectile": projectile})
 			delay += SHOT_GAP
 		delay += 0.05
+		if not missile:
+			_damage_number(to, int(shot.get("hits", 0)), delay + SHOT_LIFE, int(shot.get("shield_hits", 0)))
 	return delay + SHOT_LIFE + 0.18 # the last shot has landed
 
 
@@ -3947,13 +3966,29 @@ func _diff_effects(before: Dictionary, after: Dictionary) -> void:
 			continue
 		var hp_old := float((old.get("armor", {}) as Dictionary).get("now", 0)) + float((old.get("structure", {}) as Dictionary).get("now", 0))
 		var hp_new := float((ship.get("armor", {}) as Dictionary).get("now", 0)) + float((ship.get("structure", {}) as Dictionary).get("now", 0))
-		if hp_new < hp_old and not _captures_seen:
-			_effects.append({"kind": "damage", "t": 0.0, "life": 1.3, "ship": index, "at": at, "text": "-%d" % int(hp_old - hp_new)})
+		if hp_new < hp_old and not _captures_seen and not _reported_damage.has(index):
+			_damage_number(index, int(hp_old - hp_new))
 		var arcs_old: Array = (old.get("shield", {}) as Dictionary).get("arcs", [])
 		var arcs_new: Array = (ship.get("shield", {}) as Dictionary).get("arcs", [])
 		for a in mini(arcs_old.size(), arcs_new.size()):
 			if float(arcs_new[a]) < float(arcs_old[a]) and not _captures_seen and not _native_volleys:
 				_effects.append({"kind": "shield", "t": 0.0, "life": 0.45, "ship": index, "arc": a})
+
+
+## The original's damage message, rising from a ship `delay` seconds from now: what got past the
+## shields ("-48"), and beside it what the shield took ("12", in the shields' colour). One that
+## starts while another on the same ship is still near the start rises from above it (a missile
+## swarm's stacks land 0.25 s apart, each number lives 1.3 s), so each stays readable.
+func _damage_number(ship_index: int, amount: int, delay := 0.0, shield := 0) -> void:
+	if (amount <= 0 and shield <= 0) or ship_index < 0:
+		return
+	var lift := 0.0
+	for effect: Dictionary in _effects:
+		if String(effect.kind) == "damage" and int(effect.ship) == ship_index and float(effect.t) + delay < DAMAGE_STACK_TIME:
+			lift = maxf(lift, float(effect.get("lift", 0.0)) + DAMAGE_STACK_GAP)
+	var at: Vector2 = _ships[ship_index].shown if _ships.has(ship_index) else Vector2.ZERO
+	_effects.append({"kind": "damage", "t": -delay, "life": 1.3, "ship": ship_index, "at": at, "lift": lift,
+		"text": "-%d" % amount if amount > 0 else "", "shield_text": str(shield) if shield > 0 else ""})
 
 
 func _effect_point(ship_index: int, fallback: Vector2) -> Vector2:
@@ -4011,9 +4046,17 @@ func _draw_effects(width: float) -> void:
 			"damage":
 				var at: Vector2 = _effect_point(int(effect.ship), effect.at) + Vector2(0, -_radius(int(effect.ship)) - 10.0 - 26.0 * k)
 				_marks.draw_set_transform(at, 0.0, Vector2.ONE / _zoom)
-				var text_size := font.get_string_size(String(effect.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
-				_marks.draw_string_outline(font, Vector2(-text_size.x / 2.0, 0), String(effect.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color(0, 0, 0, 1.0 - k))
-				_marks.draw_string(font, Vector2(-text_size.x / 2.0, 0), String(effect.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.45, 0.4, 1.0 - k * k))
+				# The shield's number left of the damage, as the original placed them.
+				var parts := [[String(effect.get("shield_text", "")), SHIELD_HIT_COLOR], [String(effect.text), DAMAGE_COLOR]].filter(
+					func(part: Array) -> bool: return String(part[0]) != "")
+				var widths: Array = parts.map(func(part: Array) -> float: return font.get_string_size(String(part[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x)
+				var x: float = -(widths.reduce(func(sum: float, w: float) -> float: return sum + w, 0.0) + 6.0 * float(parts.size() - 1)) / 2.0
+				for i in parts.size():
+					var spot := Vector2(x, -float(effect.get("lift", 0.0)))
+					var ink: Color = parts[i][1]
+					_marks.draw_string_outline(font, spot, String(parts[i][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color(0, 0, 0, 1.0 - k))
+					_marks.draw_string(font, spot, String(parts[i][0]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(ink, 1.0 - k * k))
+					x += float(widths[i]) + 6.0
 				_marks.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 			"shield":
 				var index := int(effect.ship)
@@ -4047,7 +4090,8 @@ func _play_volley(event: Dictionary) -> float:
 	var entries: Array = []
 	for shot: Dictionary in event.get("shots", []):
 		entries.append({"weapon": int(shot.get("weapon", 0)), "count": int(shot.get("count", 1)), "result": int(shot.get("flags", 0)),
-			"special": int(shot.get("special", 0)), "hits": int(shot.get("hits", 0)), "specials": int(shot.get("specials", 0)),
+			"special": int(shot.get("special", 0)), "hits": int(shot.get("hits", 0)), "shield_hits": int(shot.get("shield_hits", 0)),
+			"specials": int(shot.get("specials", 0)),
 			"type": int(shot.get("type", 0)), "damage_entry": bool(shot.get("damage_entry", false)),
 			"fire_points": shot.get("fire_points", [[0, 0]])})
 	var volley := {"entries": entries, "attacker": event.attacker, "target": event.target, "missile": bool(event.get("missile", false)),
@@ -4068,6 +4112,8 @@ func _play_volley(event: Dictionary) -> float:
 	for shot: Dictionary in event.get("shots", []):
 		afters.append(shot.get("after", {}))
 	effect["afters"] = afters
+	effect["hits"] = entries.map(func(e: Dictionary) -> int: return int(e.hits))
+	effect["shield_hits"] = (event.get("shots", []) as Array).map(func(shot: Dictionary) -> int: return int(shot.get("shield_hits", 0)))
 	effect["target_ship"] = int(event.target.get("ship", -1))
 	_effects.append(effect)
 	if event.has("before") and int(effect.target_ship) >= 0:
@@ -4131,14 +4177,20 @@ func _volley_strands(effect: Dictionary, ops: Array) -> Array:
 	return out
 
 
-## A weapon's hit landing: the target's bars drop to what the engine recorded after it.
+## A weapon's hit landing: the target's bars drop to what the engine recorded after it, and its
+## damage rises as a number (the entry's hits, the original's damage message for it).
 func _volley_damage(effect: Dictionary, ops: Array) -> void:
 	var afters: Array = effect.get("afters", [])
+	var hits: Array = effect.get("hits", [])
+	var shield_hits: Array = effect.get("shield_hits", [])
 	for op: Dictionary in ops:
 		if String(op.op) == "damage":
 			var entry := int(op.entry)
 			if entry < afters.size() and not (afters[entry] as Dictionary).is_empty() and int(effect.get("target_ship", -1)) >= 0:
 				_set_hp_view(int(effect.target_ship), effect, afters[entry])
+			if entry < hits.size():
+				_damage_number(int(effect.get("target_ship", -1)), int(hits[entry]), 0.0,
+					int(shield_hits[entry]) if entry < shield_hits.size() else 0)
 
 
 ## A tick's sounds, played by the game (its sound effects and volume; native::Play_Game_Sound).
@@ -5053,13 +5105,16 @@ func _log_event(event: Dictionary) -> void:
 				var n := "%d %s" % [int(shot.get("count", 0)), String(shot.get("name", ""))]
 				if not names.has(n):
 					names.append(n)
+			# The game's numbers, as the damage messages over the ships.
 			var damage := 0
-			var before: Dictionary = event.get("before", {})
-			if not before.is_empty() and not shots.is_empty():
-				var after: Dictionary = (shots.back() as Dictionary).get("after", before)
-				damage = (int(before.get("armor", 0)) + int(before.get("structure", 0))) - (int(after.get("armor", 0)) + int(after.get("structure", 0)))
-			line = "%s fires %s at %s%s" % [_log_name(int(event.get("from", -1))), ", ".join(names), _log_name(int(event.get("to", -1))),
-				(": %d damage" % damage) if damage > 0 else ": no damage"]
+			var shield := 0
+			for shot: Dictionary in shots:
+				damage += maxi(int(shot.get("hits", 0)), 0)
+				shield += maxi(int(shot.get("shield_hits", 0)), 0)
+			line = "%s fires %s at %s: %s" % [_log_name(int(event.get("from", -1))), ", ".join(names), _log_name(int(event.get("to", -1))),
+				_log_damage(damage, shield)]
+		"damage":
+			line = "%s hit: %s" % [_log_name(int(event.get("ship", -1))), _log_damage(int(event.get("damage", 0)), int(event.get("shield", 0)))]
 		"missile_launch":
 			if bool(event.get("at_missile", false)):
 				return
@@ -5076,6 +5131,15 @@ func _log_event(event: Dictionary) -> void:
 		_log_lines.pop_front()
 	if _log_text != null:
 		_log_text.text = "\n".join(_log_lines)
+
+
+## A hit's numbers for the log: the damage past the shields, then what the shields took.
+func _log_damage(damage: int, shield: int) -> String:
+	if damage <= 0 and shield <= 0:
+		return "no damage"
+	if damage <= 0:
+		return "the shields took %d" % shield
+	return "%d damage" % damage + (", the shields took %d" % shield if shield > 0 else "")
 
 
 func _log_name(index: int) -> String:

@@ -683,7 +683,7 @@ namespace CMBTSPEC {
 
         MOX::combat_data[target_idx].structure_damage += applied_damage;
 
-        antares::combat::Effect("damage", {{"ship", target_idx}, {"armor", 0}, {"structure", applied_damage}});
+        antares::combat::Effect("damage", {{"ship", target_idx}, {"damage", applied_damage}, {"shield", 0}}); // WP3.9d: as its damage message
         if (MOX::apply_damage_to_planet == 1 && draws) {
             int16_t screen_x = (MOX::combat_data[target_idx].x - MOX::cur_combat_x) * 20;
             int16_t screen_y = (MOX::combat_data[target_idx].y - MOX::cur_combat_y) * 20;
@@ -1109,7 +1109,7 @@ namespace CMBTSPEC {
             total_struct_damage += current_struct_damage;
         }
 
-        antares::combat::Effect("damage", {{"ship", target_idx}, {"armor", total_damage}, {"structure", total_struct_damage}}); // WP3.9d
+        antares::combat::Effect("damage", {{"ship", target_idx}, {"damage", total_damage}, {"shield", total_struct_damage}}); // WP3.9d
         if (MOX::apply_damage_to_planet == 1 && antares::combat::Legacy_Draws()) {
             palette::Restore_Glass_Remap_Block(MOX::shield_remap_colors);
             BEAMS::Add_Damage_Indicator_For_Ship(
@@ -2051,7 +2051,7 @@ namespace CMBTSPEC {
                 damage_out = applied_damage;
             }
 
-            antares::combat::Effect("damage", {{"ship", ship_idx}, {"armor", damage_out}, {"structure", struct_damage}}); // WP3.9d
+            antares::combat::Effect("damage", {{"ship", ship_idx}, {"damage", damage_out}, {"shield", struct_damage}}); // WP3.9d
             if (MOX::apply_damage_to_planet == 1 && antares::combat::Legacy_Draws()) {
                 BEAMS::Add_Damage_Indicator_For_Ship(
                     (MOX::combat_data[ship_idx].x - MOX::cur_combat_x) * 20,

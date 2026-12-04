@@ -438,7 +438,7 @@ namespace CMBTMIS {
 
         if (sys_dmg_accum + dmg_accum > 0) {
             if (target_is_missile == 0) {
-                antares::combat::Effect("damage", {{"ship", target_unit_idx}, {"armor", dmg_accum}, {"structure", sys_dmg_accum}}); // WP3.9d
+                antares::combat::Effect("damage", {{"ship", target_unit_idx}, {"damage", dmg_accum}, {"shield", sys_dmg_accum}}); // WP3.9d
                 if (MOX::apply_damage_to_planet == 1 && antares::combat::Legacy_Draws()) {
                     if (!CMBTDRW1::Ship_Completely_On_Screen(target_unit_idx)) {
                         COMBINIT::Snap_Center_Combat_Screen(x / 20, y / 20);

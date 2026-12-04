@@ -995,6 +995,7 @@ namespace antares::combat {
             shot.Int("flags", e.result_flags);
             shot.Int("special", e.special_flag);
             shot.Int("hits", e.accum_hit_x);
+            shot.Int("shield_hits", e.accum_hit_y); // what the shield took: the damage message's second number
             shot.Int("specials", e.specials);
             shot.Bool("damage_entry", e.is_damage_entry != 0);
             if (s_volley_before.valid && s_volley_after[i].valid && non_ship_target == 0) {

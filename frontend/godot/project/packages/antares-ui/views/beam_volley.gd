@@ -423,7 +423,8 @@ func plan(v: Dictionary) -> Array:
 				var cur: int = current[i]
 				if cur > -1 and _ship_hit_now[i] != 0:
 					var e: Dictionary = entries[cur]
-					if int(e.hits) > 0 and not e.get("_hit_shown", false):
+					# Beam_SFX: a message when the hit did damage or the shield took some.
+					if (int(e.hits) > 0 or int(e.get("shield_hits", 0)) > 0) and not e.get("_hit_shown", false):
 						e["_hit_shown"] = true
 						_ops.append({"op": "sound", "id": 0x1d})
 						_ops.append({"op": "damage", "entry": cur})
