@@ -1007,6 +1007,7 @@ func set_ui_scale(percent: float, remember := true) -> void:
 ## pane's real width (owner, 2026-11-20: a theme change put it back at the nominal one, over the
 ## colony pane, as its own restyle does).
 func _reflow_open_panes() -> void:
+	var system_open: bool = _panel_star >= 0 and _views.has("system_pane") and _views.system_pane.visible
 	if SIDE_PANELS.values().any(func(n: String) -> bool: return _views.has(n) and (_views[n] as Control).visible):
 		await get_tree().process_frame # the tabs laid out at the new size first
 		await get_tree().process_frame
@@ -1014,7 +1015,15 @@ func _reflow_open_panes() -> void:
 			var side_view: Control = _views.get(panel_name)
 			if side_view != null and side_view.visible:
 				side_view.reflow(_side_panel_area())
-				_fit_beside_panel(side_view)
+				if not system_open:
+					_fit_beside_panel(side_view) # (an open system is framed below instead)
+	# An open system framed again for the new size: its zoom and the orbits' scale were the old
+	# window's, so more of the galaxy showed round a system drawn too small.
+	if system_open and native_screen == Screens.MAIN:
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if _panel_star >= 0 and _views.system_pane.visible:
+			_frame_system(_panel_star)
 	if _views.has("design_panel") and _views.design_panel.visible:
 		await get_tree().process_frame
 		_views.design_panel.reflow(_side_panel_area())
