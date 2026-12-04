@@ -4619,12 +4619,13 @@ func _weapon_status(weapon: Dictionary, targeted: bool, lit: bool) -> Array:
 	return [status, count == 0]
 
 
-## A weapon's colour (the WEAPON_ constants): destroyed in the systems' yellow, held or used up
-## this turn yellow, off red, bright green when it can hit the hovered enemy, else green.
+## A weapon's colour (the WEAPON_ constants): destroyed dim grey (no other state is grey: a
+## knocked-out mount mustn't read as a held one, owner 2026-12-03), held or used up this turn
+## yellow, off red, bright green when it can hit the hovered enemy, else green.
 func _weapon_color(weapon: Dictionary, lit: bool) -> Color:
 	var active := int(weapon.get("active", 1))
 	if int(weapon.get("count", 0)) == 0:
-		return SYSTEMS_COLOR
+		return DIM
 	if bool(weapon.get("spent", false)) or active == 0:
 		return WEAPON_HELD
 	if active == -1:
