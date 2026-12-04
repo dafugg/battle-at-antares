@@ -4627,20 +4627,17 @@ func _weapon_color(weapon: Dictionary, lit: bool) -> Color:
 ## (owner 2026-12-04: asked before, a new chip got Godot's default flat box, and the combat view an
 ## empty one; Chrome showed a glass-style chip, then none). A weapon that can hit the hovered enemy
 ## is outlined in the "can hit" green where the theme draws rows as flat boxes (Glass: its RowOpen
-## is amber); a theme drawing them from images keeps its RowOpen. `tight`: the Clear Field chips'
-## smaller padding.
+## is amber); a theme drawing them from images (Chrome) keeps its own box untouched, lit or not
+## (owner 2026-12-04: the text's colour says "can hit" there). `tight`: the Clear Field chips'
+## smaller padding, for flat boxes.
 func _style_weapon_box(panel: PanelContainer, lit: bool, tight: bool) -> void:
 	panel.remove_theme_stylebox_override("panel")
 	var box := panel.get_theme_stylebox("panel")
-	if lit and not (box is StyleBoxFlat):
-		panel.theme_type_variation = &"RowOpen"
-		box = panel.get_theme_stylebox("panel")
-	var flat_lit := lit and box is StyleBoxFlat
-	if box == null or not (tight or flat_lit):
-		return
-	var copy := box.duplicate() as StyleBox
-	if flat_lit:
-		var flat := copy as StyleBoxFlat
+	if not (box is StyleBoxFlat):
+		return # an image box (Chrome's Metal, whose settings duplicate() wouldn't keep): as the theme has it
+	var copy := box.duplicate() as StyleBoxFlat
+	if lit:
+		var flat := copy
 		flat.border_color = Color(WEAPON_HIT, 0.85)
 		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 			flat.set_border_width(side, maxi(flat.get_border_width(side), 1))
