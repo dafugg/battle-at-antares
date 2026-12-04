@@ -4576,7 +4576,7 @@ func _fill_systems(box: VBoxContainer, ship: Dictionary, font_size: int) -> void
 	# Rebuilt only when something in it changed: a refresh under the pointer would drop its tooltip.
 	var key := str([scan.get("computer"), scan.get("drive"), scan.get("shield"), scan.get("specials"), scan.get("attack"),
 		scan.get("speed"), ship.get("shield", {}).get("max")]) if not ship.is_empty() else ""
-	if box.get_meta("shown", null) == key:
+	if box.has_meta("shown") and box.get_meta("shown") == key:
 		return
 	box.set_meta("shown", key)
 	for child in box.get_children():
