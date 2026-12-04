@@ -1855,9 +1855,9 @@ func _on_view_closed(scene_name: String) -> void:
 			else:
 				galaxy.forget_flight()
 				_open_side_panel("colonies") # back to the whole galaxy, the panel as it was
-		elif not _keep_camera and _pinned_panel() != null:
+		elif not _keep_camera and _panel_beside() != null:
 			galaxy.forget_flight()
-			_fit_beside_panel(_pinned_panel()) # back to the galaxy beside the pinned panel (WP3.12)
+			_fit_beside_panel(_panel_beside()) # back to the galaxy beside the panel (pinned, or opened over the system)
 		elif not _keep_camera:
 			galaxy.fly_back()
 		galaxy.redraw()
@@ -1878,6 +1878,9 @@ func _on_view_closed(scene_name: String) -> void:
 		galaxy.selected = -1
 		if not _colonies_return and not _switching_panel and not _view("system_pane").visible:
 			galaxy.unfit() # the camera where it was before the panel (a system open over it keeps it)
+		elif not _switching_panel and _view("system_pane").visible and _panel_star >= 0:
+			galaxy.selected = _panel_star # the system stays, framed in the room the panel leaves
+			_frame_system.call_deferred(_panel_star)
 		# A system shown on the map with no system pane (owner, 2026-11-21: every star stayed
 		# dimmed, zoomed out, with no way back): the galaxy comes back.
 		var map_question: bool = overlay.visible or _popup_zoom >= 0 or _popup_map_ending >= 0 or \
@@ -4069,12 +4072,14 @@ func _open_side_panel(action_name: String) -> void:
 	var fleet_shown := _fleet_ship if _fleet_for_panel < 0 else _fleet_for_panel # Fleets opens on the fleet whose box was open
 	_fleet_for_panel = -1
 	var system_shown := _panel_star # Leaders opens on the system whose pane was open
+	# Colonies and Planets keep an open system: it is framed in the room left of the panel.
+	var keep_system: bool = action_name in ["colonies", "planets"] and _panel_star >= 0 and _view("system_pane").visible
 	var fleets_view: Control = _views.get("fleets_panel")
 	if action_name == "leaders" and fleets_view != null and fleets_view.visible and not fleets_view.fleet.is_empty():
 		side_view.want_fleet = int(fleets_view.fleet.ship) # Ship Officers opens on the Fleets panel's fleet (owner)
 	_view("build_pane").close_keeping()
 	var system_pane := _view("system_pane")
-	if system_pane.visible:
+	if system_pane.visible and not keep_system:
 		_keep_camera = true # the panel's fit is the next flight; the view before the system is kept
 		system_pane.close()
 		_keep_camera = false
@@ -4100,7 +4105,10 @@ func _open_side_panel(action_name: String) -> void:
 				side_view.item_chosen.connect(_on_info_summary_item) # (help_requested: connected by _view)
 		side_view.open_panel(_side_panel_area())
 	_view("side_tabs").show_open(action_name, true)
-	_fit_beside_panel(side_view)
+	if keep_system:
+		_frame_system.call_deferred(_panel_star) # once the panel has its place
+	else:
+		_fit_beside_panel(side_view)
 
 
 ## The whole galaxy in the space left of a side panel (again when the panel's width changes).
@@ -4180,6 +4188,21 @@ func _restore_pinned() -> void:
 
 
 ## The Colonies or Planets panel when it is open and pinned (WP3.12), or null.
+## The Colonies or Planets panel open beside the panes: pinned (WP3.12), or opened while a system was
+## open (the system stays: it is framed in the room left of the panel). Not one sliding out.
+func _panel_beside() -> Control:
+	var pinned := _pinned_panel()
+	if pinned != null:
+		return pinned
+	if not _views.has("system_pane") or not _views.system_pane.visible:
+		return null
+	for panel_name: String in ["colonies_panel", "planets_panel"]:
+		var panel: Control = _views.get(panel_name)
+		if panel != null and panel.visible and not panel._closing:
+			return panel
+	return null
+
+
 func _pinned_panel() -> Control:
 	for panel_name: String in ["colonies_panel", "planets_panel"]:
 		var panel: Control = _views.get(panel_name)
@@ -4274,10 +4297,11 @@ func _on_star_clicked(star_id: int) -> void:
 		if side_view != null and side_view.visible:
 			if "fleets" in side_view:
 				side_view.fleets = galaxy.fleets
+			var beside := _panel_beside() == side_view # before the row moves: a system is open beside it
 			side_view.select_star(star_id) # the panel's row; the map stays (owner, 2026-11-14)
-			if not side_view.pinned:
+			if not side_view.pinned and not beside:
 				return
-			break # pinned (WP3.12): the system opens too, over the panel
+			break # pinned (WP3.12), or beside an open system: the system opens too
 	if galaxy.relocating:
 		_end_relocating()
 		_send({"verb": "merge_relocations", "star": star_id})
@@ -4412,10 +4436,11 @@ func _frame_system(star_id: int) -> void:
 		for b in tabs.find_children("*", "Button", true, false):
 			if (b as Control).is_visible_in_tree():
 				right = minf(right, (b as Control).get_global_rect().position.x - 8.0)
-	# A pinned panel (WP3.12): the system between the panes and the panel where that leaves room
-	# for it, smaller than usual if need be (the map can't draw over the panel).
+	# A panel beside the panes (pinned, WP3.12, or opened over the system): the system between the
+	# panes and the panel where that leaves room for it, smaller than usual if need be (the map
+	# can't draw over the panel).
 	var room_floor := view.x * 0.3
-	var pinned: Control = _pinned_panel()
+	var pinned: Control = _panel_beside()
 	if pinned != null and pinned.rest_left() - 8.0 - left >= PINNED_SYSTEM_ROOM:
 		right = minf(right, pinned.rest_left() - 8.0)
 		room_floor = minf(room_floor, PINNED_SYSTEM_ROOM)
@@ -4593,7 +4618,7 @@ func _landscape_right_limit() -> float:
 			if (b as Control).is_visible_in_tree():
 				right = minf(right, (b as Control).get_global_rect().position.x - gap)
 	if _pinned_landscape_width() > 0.0:
-		right = minf(right, _pinned_panel().rest_left() - gap)
+		right = minf(right, _panel_beside().rest_left() - gap)
 	return right
 
 
@@ -4601,7 +4626,7 @@ func _landscape_right_limit() -> float:
 ## the pinned Colonies panel): the width between the colony pane and the panel when the landscape
 ## is shown there, smaller if need be (at least half its full width); else 0 (it goes over the panel).
 func _pinned_landscape_width() -> float:
-	var pinned: Control = _pinned_panel()
+	var pinned: Control = _panel_beside()
 	var land: Control = _views.get("colony_landscape")
 	if pinned == null or land == null or not _views.has("colony_pane"):
 		return 0.0
