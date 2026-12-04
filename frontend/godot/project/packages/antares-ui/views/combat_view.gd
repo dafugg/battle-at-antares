@@ -545,7 +545,7 @@ func _log_stuck_animation() -> void:
 	if waited < int(float(_animating.get("dur", 0.0)) * 1000.0) + 5000 or now - _stuck_logged_at < 5000:
 		return
 	_stuck_logged_at = now
-	print("combat: animate %d (%s) still playing after %d ms: t %.2f of %.2f, visible %s, capture %d, art hold %.1f, camera hold %.1f, smoke %s" % [
+	push_error("combat: animate %d (%s) still playing after %d ms: t %.2f of %.2f, visible %s, capture %d, art hold %.1f, camera hold %.1f, smoke %s" % [
 		int(_animating.get("id", -1)), String(_animating.get("kind", "")), waited, float(_animating.t), float(_animating.dur),
 		visible, _animating_waits_capture, _art_hold, _cam_hold, smoke_hold])
 

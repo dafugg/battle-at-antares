@@ -122,6 +122,53 @@ namespace crash_dump {
         }
     } // namespace
 
+    bool Write_Hang_Dump() {
+        if (dump_directory_length == 0) {
+            return false;
+        }
+        if (!CreateDirectoryW(dump_directory, nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) {
+            return false;
+        }
+        constexpr wchar_t prefix[] = L"hang-";
+        constexpr DWORD prefix_length = sizeof(prefix) / sizeof(wchar_t) - 1;
+        constexpr DWORD template_length = sizeof(filename_template) / sizeof(wchar_t);
+        if (dump_directory_length + 1 + prefix_length + template_length > MAX_PATH) {
+            return false;
+        }
+        SYSTEMTIME now;
+        GetLocalTime(&now);
+        wchar_t path[MAX_PATH];
+        for (DWORD i = 0; i < dump_directory_length; ++i) {
+            path[i] = dump_directory[i];
+        }
+        path[dump_directory_length] = L'\\';
+        wchar_t* name = path + dump_directory_length + 1;
+        for (DWORD i = 0; i < prefix_length; ++i) {
+            name[i] = prefix[i];
+        }
+        wchar_t* filename = name + prefix_length;
+        for (DWORD i = 0; i < template_length; ++i) {
+            filename[i] = filename_template[i];
+        }
+        Write_Digits_(filename, now.wYear, 4);
+        Write_Digits_(filename + 5, now.wMonth, 2);
+        Write_Digits_(filename + 8, now.wDay, 2);
+        Write_Digits_(filename + 11, now.wHour, 2);
+        Write_Digits_(filename + 14, now.wMinute, 2);
+        Write_Digits_(filename + 17, now.wSecond, 2);
+        const HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) {
+            return false;
+        }
+        const BOOL written = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
+            static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo), nullptr, nullptr, nullptr);
+        CloseHandle(file);
+        if (!written) {
+            DeleteFileW(path);
+        }
+        return written != FALSE;
+    }
+
     bool Install_Windows_Handler(const wchar_t* folder) {
         DWORD parent_length = 0;
         if (folder != nullptr && folder[0] != L'\0') {

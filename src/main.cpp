@@ -15,6 +15,7 @@
 #include "antares/identity.h"
 #include "antares/host.h"
 #include "antares/user_folder.h"
+#include "antares/stuck_watchdog.h"
 
 #if defined(_WIN32)
 #include <io.h>
@@ -202,6 +203,9 @@ int main(int argc, char** argv) {
         ? std::filesystem::path(std::u8string(crash_parent, crash_parent + strlen(crash_parent))).wstring()
         : std::wstring();
     const bool crash_handler_installed = crash_dump::Install_Windows_Handler(crash_folder.c_str());
+    if (crash_handler_installed) {
+        antares::stuck_watchdog::g_write_dump = &crash_dump::Write_Hang_Dump;
+    }
 #endif
     if (logging_enabled && !hosted) {
         Configure_Game_Log_();

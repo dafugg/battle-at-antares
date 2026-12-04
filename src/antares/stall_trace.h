@@ -9,6 +9,8 @@
 #include <atomic>
 #include <thread>
 
+#include "stuck_watchdog.h"
+
 // Logs long gaps between published frames on the game thread, with what the thread did in the
 // gap: file I/O through the VFS (time, calls, the slowest file), waiting for the presenter, and
 // its own CPU time. Anything left over is sleeping (SDL_Delay) or waiting for input. Added
@@ -76,7 +78,9 @@ namespace antares::stall_trace {
         if (!g_have_game_thread) {
             g_game_thread = std::this_thread::get_id();
             g_have_game_thread = true;
+            stuck_watchdog::Start();
         }
+        stuck_watchdog::Pulse();
         const uint64_t cpu = Thread_Cpu_Ns_();
         if (g_last_publish_ns != 0 && start_ns - g_last_publish_ns >= k_stall_ns) {
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,

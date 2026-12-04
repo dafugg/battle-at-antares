@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "stuck_watchdog.h"
 
 #include "antares/native.h"
 #include "antares/identity.h"
@@ -131,6 +132,7 @@ namespace antares::native {
         std::atomic<bool> s_music_release{false};
 
         void Tick() {
+            stuck_watchdog::Pulse();
             if (s_scene_tick) {
                 s_scene_tick();
             }
@@ -235,7 +237,9 @@ namespace antares::native {
         // Re-runs the watched queries and posts the ones whose answer changed.
         void Refresh_Snapshots(int16_t screen) {
             for (s_watch& watch : s_watches) {
+                stuck_watchdog::Detail("watch " + watch.what + " " + watch.args);
                 std::string answer = watch.args.empty() ? commands::Run_Query(screen, watch.what) : commands::Run_Query(screen, watch.what, watch.args);
+                stuck_watchdog::Detail(std::string());
                 if (answer.empty() || answer == watch.last) {
                     continue;
                 }
@@ -302,7 +306,9 @@ namespace antares::native {
                 }
             }
             for (s_command& query : queries) {
+                stuck_watchdog::Detail("query " + query.json);
                 std::string result = Run_Command(MOX::current_screen, query.id, query.json);
+                stuck_watchdog::Detail(std::string());
                 std::lock_guard<std::mutex> lock(s_mutex);
                 s_results.push_back(std::move(result));
             }
@@ -357,11 +363,14 @@ namespace antares::native {
             // The map as it is now behind the question (owner, 2026-11-20: a blockade's "select
             // combat" came with the fleets still where they were last turn, as during the turn
             // they are only refreshed with its notice).
+            stuck_watchdog::Crumb("ask: refresh the frontend's watches");
             if (!s_watches.empty()) {
                 Refresh_Snapshots(SCREEN_MAIN);
             }
             uint64_t id = 0;
+            stuck_watchdog::Crumb("ask: build the scene state");
             const std::string scene = s_scene ? s_scene() : std::string();
+            stuck_watchdog::Crumb("ask: post the request");
             {
                 std::lock_guard<std::mutex> lock(s_mutex);
                 id = s_next_id++;

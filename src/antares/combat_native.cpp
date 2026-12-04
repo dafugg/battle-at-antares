@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "stuck_watchdog.h"
 #include "antares/utf8_files.h"
 
 #include "antares/combat_native.h"
@@ -662,7 +663,9 @@ namespace antares::combat {
             return;
         }
         s_last_frame_ms = now;
+        stuck_watchdog::Crumb("combat: frame's scene snapshot");
         native::Post_Scene_Snapshot("combat");
+        stuck_watchdog::Crumb("combat: frame's snapshot posted");
         native::Serve_Sprites_Now(4); // the scene's art while no request waits (AI turns)
     }
 
@@ -1284,7 +1287,9 @@ namespace antares::combat {
             std::string fields = error.empty() ? std::string() : "\"error\":" + native::Quote_Utf8(error);
             std::string answer;
             native::Ask_Combat(fields, &answer);
+            stuck_watchdog::Crumb("combat: apply the order");
             error = Apply_Action(answer, active_player_id, next_ship_flag);
+            stuck_watchdog::Crumb("combat: order applied");
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "combat: order %s%s%s", answer.c_str(), error.empty() ? "" : " refused: ", error.c_str());
             if (error.empty()) {
                 return true;
