@@ -4587,7 +4587,7 @@ func _fill_systems(box: VBoxContainer, ship: Dictionary, font_size: int) -> void
 	var helps: Dictionary = scan.get("help", {})
 	var shield_max := int((ship.get("shield", {}) as Dictionary).get("max", 0))
 	var parts := [
-		["computer", "Computer", "%s %d" % [String(scan.get("attack_label", "Beam OCV")), int(scan.get("attack", 0))]],
+		["computer", "Computer", "%s %d" % [String(scan.get("attack_label", "Beam OCV")).strip_edges(), int(scan.get("attack", 0))]],
 		["drive", "Drive", "Combat speed %d" % int(scan.get("speed", 0))],
 		["shield", "Shield", "No shield" if shield_max <= 0 else "Up to %d on each side" % shield_max],
 	]
@@ -4609,7 +4609,7 @@ func _fill_systems(box: VBoxContainer, ship: Dictionary, font_size: int) -> void
 		var special: Dictionary = specials[i]
 		var damaged := bool(special.get("damaged", false))
 		var name := String(special.get("name", ""))
-		var text := name + (" (damaged)" if damaged else "") + (",  " if i < specials.size() - 1 else "")
+		var text := name + (" (damaged)" if damaged else "") + (", " if i < specials.size() - 1 else "")
 		var tip := String(special.get("description", ""))
 		if tip == "":
 			tip = name
