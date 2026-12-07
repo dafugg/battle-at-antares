@@ -75,6 +75,8 @@ func forget(lbx: String, entry: int) -> void:
 	var key := "%s/%d" % [lbx, entry]
 	_sprites.erase(key)
 	_failures.erase(key)
+	_hd_waiting.erase(key)
+	_hd_retries.erase(key)
 	for id in _pending.keys():
 		if _pending[id] == key:
 			_pending.erase(id)
@@ -127,7 +129,9 @@ func _on_sprite_ready(id: int, data: Dictionary) -> void:
 		# swap it in (owner, 2026-11-15: the Info panel's portrait came out muddy).
 		_hd_retries[key] = int(_hd_retries.get(key, 0)) + 1
 		_hd_waiting[key] = true
-		get_tree().create_timer(1.5).timeout.connect(func(): _ask_again(key), CONNECT_ONE_SHOT)
+		get_tree().create_timer(1.5).timeout.connect(func():
+			if _sprites.has(key): # not forgotten meanwhile (a scene window closed): nobody wants it
+				_ask_again(key), CONNECT_ONE_SHOT)
 	else:
 		_hd_waiting.erase(key)
 	_sprites[key] = {

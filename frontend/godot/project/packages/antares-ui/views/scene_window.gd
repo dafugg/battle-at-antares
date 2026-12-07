@@ -66,6 +66,7 @@ var _intro_frame := -1 # -1: the intro is over (or there is none)
 var _intro_key := ""
 var _actor_frame := 0
 var _used := {} # art keys this scene loaded ("LBX:2/entry"), forgotten when it closes
+var _close_pending := Callable() # a close still animating: frees its art and answers the game
 var _tween: Tween
 var _open := false
 var _was_arriving := false
@@ -369,6 +370,15 @@ func close(done: Callable) -> void:
 		_tween.tween_property(_stage, "modulate:a", 0.0, FADE_TIME)
 		_tween.tween_property(_frame, "position:y", full.get_center().y - _line_height() * 0.5, OPEN_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		_tween.parallel().tween_property(_frame, "size:y", _line_height(), OPEN_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_close_pending = func():
+		# The scene's frames are large (tens of MB at 2x): let them go.
+		for texture_rect in [_backdrop, _ground, _intro, _actor, _picture]:
+			texture_rect.texture = null
+		for key: String in _used:
+			var at := key.rfind("/")
+			art.forget(key.left(at), int(key.substr(at + 1)))
+		_used.clear()
+		done.call()
 	_tween.tween_callback(func():
 		hide()
 		_state = {}
@@ -376,14 +386,17 @@ func close(done: Callable) -> void:
 		_clear_layers()
 		_closing = false
 		_monitor_shown = ""
-		for texture_rect in [_backdrop, _ground, _intro, _actor, _picture]:
-			texture_rect.texture = null
-		# The scene's frames are large (tens of MB at 2x): let them go.
-		for key: String in _used:
-			var at := key.rfind("/")
-			art.forget(key.left(at), int(key.substr(at + 1)))
-		_used.clear()
-		done.call())
+		_finish_close())
+
+
+## Frees the closing scene's art and answers the game: when the close ends, or when a new scene
+## opens before it has (its art is then asked for again).
+func _finish_close() -> void:
+	if not _close_pending.is_valid():
+		return
+	var finish := _close_pending
+	_close_pending = Callable()
+	finish.call()
 
 
 func is_open() -> bool:
@@ -398,6 +411,9 @@ func arriving() -> bool:
 func _play_open() -> void:
 	if _tween:
 		_tween.kill()
+	if _close_pending.is_valid():
+		_finish_close()
+		_show_art()
 	var full := _frame_rect()
 	if _slides():
 		# Down from the top, under the bar (owner, 2026-11-14: the research window).
