@@ -187,4 +187,26 @@ namespace raceopt {
 
     /** Recalculates picks for the EM flow, including its fixed bonus picks. */
     void __cdecl Calculate_EM_Picks();
+
+    /** A race's picks as the race option screens hold them (button_variable, option_toggle). */
+    struct s_race_picks {
+        int16_t primary[PRIMARY_PICK_COUNT]; // 0 none, 1-3 the group's choice
+        int16_t government;                  // GOVERNMENT_PICK_*
+        int16_t specials[SPECIAL_PICK_COUNT]; // 0 or 1
+    };
+
+    /** The race option screens' picks now. */
+    s_race_picks Screen_Picks();
+
+    /** Sets the race option screens' picks. */
+    void Set_Screen_Picks(const s_race_picks& race_picks);
+
+    /**
+     * Whether the Evolutionary Mutation screen could end on `chosen`, starting from `baseline`.
+     * @return 0 when it could; the KENTEXT message its warning shows (73 a Lithovore's food pick,
+     *         74 the negative limit, 75 picks left below zero); -1 for a change the screen offers no
+     *         way to make (the government, a home world pick, a stat below its level, a new
+     *         disadvantage, an ability given up that the other of its pair did not switch off).
+     */
+    int16_t Mutation_Refusal(const s_race_picks& baseline, const s_race_picks& chosen);
 } // namespace raceopt

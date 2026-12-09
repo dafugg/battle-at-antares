@@ -57,6 +57,11 @@ var _color := 0
 var _title_label: Label
 var _pick_id := -1 # WP6.8: a network race pick (popup net_race_pick) answered from the race and leader pages
 var _pick_request := {}
+## Evolutionary Mutation (popup mutation_pick): the custom race page on the race's picks now, as
+## raceopt.cpp's Evolutionary_Mutation_Screen allows them; answered with the picks.
+var _mutation_id := -1
+var _mutation := {} # the request: baseline, pick_rules, mutation_bonus, messages, refused, text
+var _mutation_budget := 0 # the picks to spend when it opened (the legacy screen's orig_picks)
 var _busy := false
 
 var _tabs: HBoxContainer
@@ -158,6 +163,126 @@ func open_pick(id: int, request: Dictionary) -> void:
 	move_to_front()
 	_fit()
 	command.emit({"verb": "query", "what": "new_game", "_reply_to": "show_pick_data"})
+
+
+## Evolutionary Mutation's picks. The page and its rules are the legacy screen's: the government
+## and home world picks stay; a stat rises or keeps its level (a penalty may go); abilities are added,
+## not given up, except one its pair's other switches off; no new disadvantages. No way out but ACCEPT.
+func open_mutation(id: int, request: Dictionary) -> void:
+	_mutation_id = id
+	_mutation = request
+	_pick_id = -1
+	_busy = false
+	_data = {"pick_rules": request.get("pick_rules", {})}
+	_custom = true
+	_custom_stage = "picks"
+	STEPS = ["race"]
+	_step = "race"
+	var base := _mutation_base()
+	_picks = {"primary": (base.primary as Array).duplicate(), "government": int(base.government),
+		"specials": (base.specials as Array).duplicate()}
+	_mutation_budget = _count_picks().x
+	_show_note(str(request.get("refused", "")))
+	show()
+	move_to_front()
+	_fit()
+	_rebuild()
+
+
+func _mutation_base() -> Dictionary:
+	var base: Dictionary = _mutation.get("baseline", {})
+	var specials: Array = (base.get("specials", []) as Array).duplicate()
+	while specials.size() < 22:
+		specials.append(0)
+	return {"primary": base.get("primary", [0, 0, 0, 0, 0, 0, 0, 0, 0]), "government": int(base.get("government", 1)),
+		"specials": specials}
+
+
+func _mutation_message(key: String) -> String:
+	return str(_mutation.get("messages", {}).get(key, ""))
+
+
+func _answer_mutation() -> void:
+	var id := _mutation_id
+	_mutation_id = -1
+	hide()
+	var answer := {"primary": (_picks.primary as Array).map(func(v): return int(v)), "government": int(_picks.government),
+		"specials": (_picks.specials as Array).map(func(v): return int(v))}
+	race_picked.emit(id, JSON.stringify(answer))
+
+
+## Whether the legacy mutation screen has a field for stat group `g`'s choice `value`
+## (Add_Race_Options_Fields_EM): a penalty only where the race has it; a bonus at or above the race's
+## level (any, once the group is raised), costing no more than the picks there were to spend.
+func _mutation_choice_open(g: int, value: int) -> bool:
+	var choices: Array = _rules().get("primary", [])[g].choices
+	var cost := int(choices[value - 1].cost)
+	var was := int(_mutation_base().primary[g])
+	if cost < 0:
+		return was == 1
+	if cost == 0:
+		return false
+	var was_cost := int(choices[was - 1].cost) if was > 0 else 0
+	return (was <= value or was < int(_picks.primary[g])) and cost - was_cost <= _mutation_budget
+
+
+## As _mutation_choice_open for a special ability: not the home world picks; a disadvantage only
+## where the race has it (and it can't be taken off); an advantage the race hasn't, within the picks.
+func _mutation_special_open(s: int) -> bool:
+	if s >= 4 and s <= 7: # Large, Rich, Poor and Artifacts home world
+		return false
+	var cost := int(_rules().get("specials", [])[s].cost)
+	var had := int(_mutation_base().specials[s]) != 0
+	if cost < 0:
+		return had
+	return not had and cost <= _mutation_budget
+
+
+## A stat choice clicked, as Evolutionary_Mutation_Screen's loop: a Lithovore's food pick is
+## refused and cleared; the chosen one again clears it; one past the negative limit is refused; and a
+## bonus never leaves the group below the race's level.
+func _mutation_pick_stat(g: int, value: int) -> void:
+	var rules := _rules()
+	_show_note("") # the last warning is dismissed, as the legacy screen's box is
+	var cost := int(rules.get("primary", [])[g].choices[value - 1].cost)
+	var before := int(_picks.primary[g])
+	if g == int(rules.get("food_group", 1)) and int(_picks.specials[int(rules.get("lithovore", 9))]) != 0:
+		_show_note(_mutation_message("food"))
+		_picks.primary[g] = 0
+	elif before == value:
+		_picks.primary[g] = 0
+	elif cost + _count_picks().y < int(rules.get("negative_limit", -10)):
+		_show_note(_mutation_message("negative"))
+	else:
+		_picks.primary[g] = value
+	var was := int(_mutation_base().primary[g])
+	if int(_picks.primary[g]) < was and cost >= 0:
+		_picks.primary[g] = was
+	_rebuild()
+
+
+## A special ability clicked, as the same loop: a disadvantage stays on; one past the negative limit
+## is refused; a pick switches its pair's other off (a Lithovore's food pick too).
+func _mutation_pick_special(s: int) -> void:
+	var rules := _rules()
+	_show_note("") # the last warning is dismissed, as the legacy screen's box is
+	var cost := int(rules.get("specials", [])[s].cost)
+	if int(_picks.specials[s]) != 0:
+		if cost >= 0:
+			_picks.specials[s] = 0
+	else:
+		_picks.specials[s] = 1
+		if _count_picks().y < int(rules.get("negative_limit", -10)):
+			_show_note(_mutation_message("negative"))
+			_picks.specials[s] = 0
+		for pair: Array in [[0, 1], [8, 9], [10, 11], [12, 13]]: # gravity, Cybernetic/Lithovore, Repulsive/Charismatic, Uncreative/Creative
+			if int(pair[0]) == s:
+				_picks.specials[int(pair[1])] = 0
+			elif int(pair[1]) == s:
+				_picks.specials[int(pair[0])] = 0
+		if s == int(rules.get("lithovore", 9)):
+			_picks.primary[int(rules.get("food_group", 1))] = 0
+	_rebuild()
 
 
 func show_pick_data(result: Dictionary) -> void:
@@ -291,6 +416,15 @@ func _rebuild() -> void:
 	_cancel.visible = _pick_id < 0 or can_cancel
 	if _title_label != null:
 		_title_label.text = ("CHOOSE YOUR RACE" if _game_type != 1 else "NEXT PLAYER: CHOOSE YOUR RACE") if _pick_id >= 0 else "NEW GAME"
+	var mutation := _mutation_id >= 0
+	_tabs.visible = not mutation
+	if mutation:
+		_title_label.text = "EVOLUTIONARY MUTATION"
+		_next.text = "ACCEPT"
+		_back.visible = false
+		_cancel.visible = false
+	else:
+		_back.visible = true
 	_scroll.scroll_vertical = 0
 
 
@@ -302,6 +436,8 @@ func _go_to(step: String) -> void:
 
 
 func _go_back() -> void:
+	if _mutation_id >= 0:
+		return # the legacy screen has no way out but ACCEPT
 	_note.hide()
 	if _pick_id >= 0 and _step == "race":
 		if bool(_pick_request.get("can_cancel", false)):
@@ -323,6 +459,12 @@ func _go_next() -> void:
 	if _busy:
 		return
 	_note.hide()
+	if _mutation_id >= 0:
+		if _count_picks().x < 0:
+			_show_note(_mutation_message("picks"))
+			return
+		_answer_mutation()
+		return
 	if _step == "race" and _custom and _custom_stage == "looks":
 		_start_custom(_race_picks(_race), "")
 		_rebuild()
@@ -726,6 +868,8 @@ func _rules() -> Dictionary:
 func _count_picks() -> Vector2i:
 	var rules := _rules()
 	var picks := int(rules.get("starting", 10))
+	if _mutation_id >= 0:
+		picks += int(_mutation.get("mutation_bonus", 0)) # Calculate_EM_Picks
 	var negative := 0
 	var groups: Array = rules.get("primary", [])
 	for g in mini(groups.size(), 9):
@@ -858,10 +1002,25 @@ func _radio(text: String, group: ButtonGroup, on: bool) -> CheckBox:
 
 
 func _build_custom() -> void:
-	var rules := _rules()
+	var mutation := _mutation_id >= 0
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	_body.add_child(top)
+	if mutation:
+		# The legacy screen's opening message, in place of the name and the whole-race buttons.
+		var intro := Label.new()
+		intro.text = str(_mutation.get("text", ""))
+		intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		intro.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(intro)
+	else:
+		_build_custom_name(top)
+	_build_custom_counts(top)
+	_build_custom_picks(mutation)
+
+
+## The custom race's name and the whole-race buttons.
+func _build_custom_name(top: HBoxContainer) -> void:
 	var name_label := Label.new()
 	name_label.theme_type_variation = &"Name"
 	name_label.text = "Race name:"
@@ -920,6 +1079,11 @@ func _build_custom() -> void:
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(gap)
+
+
+## The negative picks, the score and the picks left.
+func _build_custom_counts(top: HBoxContainer) -> void:
+	var rules := _rules()
 	# The negative picks, the score multiplier and the picks left (owner, 2026-11-27: "need total
 	# score"; 2026-11-28: the original's Score, raceopt.cpp Draw: (picks left + 10) x 10 %, never
 	# below 0, as RACEOPT::Player_Score_Modifier applies it to the final score).
@@ -939,6 +1103,12 @@ func _build_custom() -> void:
 	picks_label.add_theme_color_override("font_color", Color(1, 0.5, 0.4) if counts.x < 0 else Color(0.7, 1, 0.7))
 	top.add_child(picks_label)
 
+
+## The stat groups, the government and the special abilities. For a mutation, the choices the
+## legacy screen has no field for are greyed.
+func _build_custom_picks(mutation: bool) -> void:
+	var rules := _rules()
+	var base := _mutation_base() if mutation else {}
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 26)
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -969,6 +1139,13 @@ func _build_custom() -> void:
 			_help(radio, HELP_STAT + g)
 			var gi := g
 			var value := c + 1
+			if mutation:
+				radio.disabled = not _mutation_choice_open(g, value)
+				if radio.disabled:
+					radio.tooltip_text = "Your race has this" if int(base.primary[g]) == value else "Evolutionary Mutation can't pick this"
+				radio.pressed.connect(func(): _mutation_pick_stat(gi, value))
+				box.add_child(radio)
+				continue
 			radio.pressed.connect(func():
 				# Clicking the current choice clears it (the legacy screen does the same).
 				if int(_picks.primary[gi]) == value:
@@ -998,6 +1175,11 @@ func _build_custom() -> void:
 	for c in gov_choices.size():
 		var radio := _radio("%s   %+d" % [str(gov_choices[c].label), int(gov_choices[c].cost)], gov_group, int(_picks.government) == c)
 		_help(radio, HELP_GOVERNMENT + c)
+		if mutation:
+			radio.disabled = true # the legacy screen has no government fields
+			radio.tooltip_text = "Evolutionary Mutation keeps the government"
+			gov_box.add_child(radio)
+			continue
 		var index := c
 		radio.pressed.connect(func():
 			var before := int(_picks.government)
@@ -1041,6 +1223,13 @@ func _build_custom() -> void:
 			check.add_theme_color_override(state, PICKED_COLOR)
 		_help(check, HELP_SPECIAL + s)
 		var index := s
+		if mutation:
+			check.disabled = not _mutation_special_open(s)
+			if check.disabled:
+				check.tooltip_text = "Your race has this" if int(base.specials[s]) != 0 else "Evolutionary Mutation can't pick this"
+			check.pressed.connect(func(): _mutation_pick_special(index))
+			specials_grid.add_child(check)
+			continue
 		check.toggled.connect(func(on: bool):
 			_picks.specials[index] = 1 if on else 0
 			if on:

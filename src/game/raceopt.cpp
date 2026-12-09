@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "antares/lobby.h"
 #include "string_overrides.h"
 
 namespace raceopt {
@@ -160,7 +161,9 @@ namespace raceopt {
 
             plr.evolutionary_upgrade_traits[TRAIT_CURRENT_GOVERNMENT] = original_traits0 & 0x0E;
 
-            Evolutionary_Mutation_Screen(plr.evolutionary_upgrade_traits);
+            if (!antares::lobby::Native_Mutation_Pick(plr.evolutionary_upgrade_traits)) {
+                Evolutionary_Mutation_Screen(plr.evolutionary_upgrade_traits);
+            }
 
             plr.traits[TRAIT_CURRENT_GOVERNMENT] = original_traits0;
         } else {
@@ -427,6 +430,104 @@ namespace raceopt {
     void __cdecl Calculate_EM_Picks() {
         Calculate_Picks();
         picks += pick_rules.mutation_bonus;
+    }
+
+    s_race_picks Screen_Picks() {
+        s_race_picks race_picks{};
+        for (int i = 0; i < PRIMARY_PICK_COUNT; ++i) {
+            race_picks.primary[i] = button_variable[i];
+        }
+        race_picks.government = button_variable[9];
+        for (int i = 0; i < SPECIAL_PICK_COUNT; ++i) {
+            race_picks.specials[i] = option_toggle[i] != 0 ? 1 : 0;
+        }
+        return race_picks;
+    }
+
+    void Set_Screen_Picks(const s_race_picks& race_picks) {
+        for (int i = 0; i < PRIMARY_PICK_COUNT; ++i) {
+            button_variable[i] = race_picks.primary[i];
+        }
+        button_variable[9] = race_picks.government;
+        for (int i = 0; i < SPECIAL_PICK_COUNT; ++i) {
+            option_toggle[i] = race_picks.specials[i] != 0 ? 1 : 0;
+        }
+    }
+
+    int16_t Mutation_Refusal(const s_race_picks& baseline, const s_race_picks& chosen) {
+        // The pairs Evolutionary_Mutation_Screen switches off when the other is picked.
+        static const int exclusive[][2] = {
+            {SPECIAL_PICK_LOW_GRAVITY, SPECIAL_PICK_HIGH_GRAVITY},
+            {SPECIAL_PICK_LITHOVORE, SPECIAL_PICK_CYBERNETIC},
+            {SPECIAL_PICK_REPULSIVE, SPECIAL_PICK_CHARISMATIC},
+            {SPECIAL_PICK_UNCREATIVE, SPECIAL_PICK_CREATIVE},
+        };
+        const bool lithovore = chosen.specials[SPECIAL_PICK_LITHOVORE] != 0;
+        if (chosen.government != baseline.government) {
+            return -1;
+        }
+        int16_t left = (int16_t)(pick_rules.starting + pick_rules.mutation_bonus - pick_rules.government[baseline.government]);
+        int16_t negative = (int16_t)(pick_rules.government[baseline.government] < 0 ? pick_rules.government[baseline.government] : 0);
+        for (int g = 0; g < PRIMARY_PICK_COUNT; ++g) {
+            const int16_t was = baseline.primary[g];
+            const int16_t now = chosen.primary[g];
+            if (now < 0 || now > PRIMARY_CHOICE_COUNT) {
+                return -1;
+            }
+            if (g == PRIMARY_PICK_FOOD && lithovore && now != 0) {
+                return 73;
+            }
+            // A stat keeps its level or rises; a penalty may go; a Lithovore drops its food pick.
+            const bool rises = now > was && pick_rules.primary[g][now - 1].cost > 0;
+            if (!(now == was || rises || (now == 0 && (was == 1 || (g == PRIMARY_PICK_FOOD && lithovore))))) {
+                return -1;
+            }
+            if (now != 0) {
+                const int8_t cost = pick_rules.primary[g][now - 1].cost;
+                left = (int16_t)(left - cost);
+                if (cost < 0) {
+                    negative = (int16_t)(negative + cost);
+                }
+            }
+        }
+        for (int s = 0; s < SPECIAL_PICK_COUNT; ++s) {
+            const bool was = baseline.specials[s] != 0;
+            const bool now = chosen.specials[s] != 0;
+            if (s >= SPECIAL_PICK_LARGE_HOME_WORLD && s <= SPECIAL_PICK_ARTIFACTS_HOME_WORLD && now != was) {
+                return -1;
+            }
+            if (now && !was && pick_rules.special[s] < 0) {
+                return -1;
+            }
+            if (was && !now) {
+                bool switched_off = false; // by the other of its pair
+                for (const auto& pair : exclusive) {
+                    switched_off = switched_off || (pair[0] == s && chosen.specials[pair[1]] != 0) ||
+                        (pair[1] == s && chosen.specials[pair[0]] != 0);
+                }
+                if (!switched_off) {
+                    return -1;
+                }
+            }
+            if (now) {
+                left = (int16_t)(left - pick_rules.special[s]);
+                if (pick_rules.special[s] < 0) {
+                    negative = (int16_t)(negative + pick_rules.special[s]);
+                }
+            }
+        }
+        for (const auto& pair : exclusive) {
+            if (chosen.specials[pair[0]] != 0 && chosen.specials[pair[1]] != 0) {
+                return -1;
+            }
+        }
+        if (negative < pick_rules.negative_limit) {
+            return 74;
+        }
+        if (left < 0) {
+            return 75;
+        }
+        return 0;
     }
 
     void __cdecl Draw_Race_Option_Background() {

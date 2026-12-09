@@ -149,3 +149,77 @@ DOCTEST_TEST_CASE("government upgrades preserve the race score modifier") {
 
     MOX::player = saved_player;
 }
+DOCTEST_TEST_CASE("evolutionary mutation allows only what its screen could pick") {
+    using raceopt::Mutation_Refusal;
+    using raceopt::s_race_picks;
+    // Population +50% (3), Industry +1 (3), Subterranean (6), Uncreative (-4), Dictatorship (0):
+    // 8 spent, 2 left, so 6 to spend with the mutation's 4.
+    s_race_picks base{};
+    base.government = raceopt::GOVERNMENT_PICK_DICTATORSHIP;
+    base.primary[raceopt::PRIMARY_PICK_GROWTH] = 2;
+    base.primary[raceopt::PRIMARY_PICK_PRODUCTION] = 2;
+    base.specials[raceopt::SPECIAL_PICK_SUBTERRANEAN] = 1;
+    base.specials[raceopt::SPECIAL_PICK_UNCREATIVE] = 1;
+
+    DOCTEST_CHECK(Mutation_Refusal(base, base) == 0);
+
+    s_race_picks pick = base;
+    pick.primary[raceopt::PRIMARY_PICK_GROWTH] = 3; // +3
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == 0);
+    pick.specials[raceopt::SPECIAL_PICK_AQUATIC] = 1; // +5: 8 of 6
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == 75);
+    pick = base;
+    pick.specials[raceopt::SPECIAL_PICK_AQUATIC] = 1;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == 0);
+
+    // Fixed: the government, home world picks, a stat's level, abilities, new disadvantages.
+    pick = base;
+    pick.government = raceopt::GOVERNMENT_PICK_FEUDAL;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == -1);
+    pick = base;
+    pick.specials[raceopt::SPECIAL_PICK_LARGE_HOME_WORLD] = 1;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == -1);
+    pick = base;
+    pick.primary[raceopt::PRIMARY_PICK_GROWTH] = 0;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == -1);
+    pick = base;
+    pick.primary[raceopt::PRIMARY_PICK_PRODUCTION] = 1;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == -1);
+    pick = base;
+    pick.specials[raceopt::SPECIAL_PICK_SUBTERRANEAN] = 0;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == -1);
+    pick = base;
+    pick.specials[raceopt::SPECIAL_PICK_UNCREATIVE] = 0;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == -1);
+    pick = base;
+    pick.specials[raceopt::SPECIAL_PICK_REPULSIVE] = 1;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == -1);
+
+    // Creative switches Uncreative off, as its screen does: 8 + 4, more than 6.
+    pick = base;
+    pick.specials[raceopt::SPECIAL_PICK_UNCREATIVE] = 0;
+    pick.specials[raceopt::SPECIAL_PICK_CREATIVE] = 1;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == 75);
+    pick.specials[raceopt::SPECIAL_PICK_UNCREATIVE] = 1;
+    DOCTEST_CHECK(Mutation_Refusal(base, pick) == -1);
+
+    // A stat penalty may go (it costs its picks back).
+    s_race_picks penalty = base;
+    penalty.primary[raceopt::PRIMARY_PICK_RESEARCH] = 1; // -3: 9 to spend
+    pick = penalty;
+    pick.primary[raceopt::PRIMARY_PICK_RESEARCH] = 0;
+    DOCTEST_CHECK(Mutation_Refusal(penalty, pick) == 0);
+    pick.primary[raceopt::PRIMARY_PICK_RESEARCH] = 2; // +6 from the penalty
+    DOCTEST_CHECK(Mutation_Refusal(penalty, pick) == 0);
+
+    // Lithovores have no food pick.
+    s_race_picks litho = base;
+    litho.specials[raceopt::SPECIAL_PICK_LITHOVORE] = 1;
+    litho.primary[raceopt::PRIMARY_PICK_FOOD] = 2;
+    DOCTEST_CHECK(Mutation_Refusal(base, litho) == 73);
+
+    // The negative limit still holds.
+    s_race_picks negative = penalty;
+    negative.specials[raceopt::SPECIAL_PICK_REPULSIVE] = 1; // -3 -4 -6
+    DOCTEST_CHECK(Mutation_Refusal(negative, negative) == 74);
+}

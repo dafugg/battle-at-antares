@@ -19,4 +19,8 @@ namespace antares::lobby {
     bool Parse_Race_Pick(const std::string& json, int* race, int* color, std::string* leader, std::string* custom_json);
     // The custom picks onto the player, as the new game's custom Accept: "" or the refusal text.
     std::string Apply_Custom_Race(const std::string& custom_json, s_player* player);
+    // Evolutionary Mutation's picks in the new game view's custom race page (popup mutation_pick),
+    // checked as the legacy screen checks them, written to `traits` as its Accept does. False when
+    // the popups aren't native (the legacy screen asks instead).
+    bool Native_Mutation_Pick(int8_t* traits);
 } // namespace antares::lobby

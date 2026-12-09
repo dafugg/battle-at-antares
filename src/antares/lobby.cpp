@@ -3,6 +3,7 @@
 #include "antares/commands_internal.h"
 #include "antares/identity.h"
 #include "antares/lobby.h"
+#include "antares/native.h"
 #include "config/mod_manager.h"
 #include "game/newgame_options.h"
 #include "game/string_overrides.h"
@@ -335,52 +336,11 @@ namespace antares::commands::internal {
             }
         }
 
-        void Query_New_Game(int16_t, const s_args&, s_out& out) {
-            NEWGAME::Globals_To_Temps();
-            // WP6.1b: hotseat (1) and network (2, 3) new games set only the options here.
-            out.Int("game_type", MOX::game_type);
-            if (MOX::game_type == 2 || MOX::game_type == 3) {
-                out.Str("net_game_name", Utf8(MOX::settings.net_game_name, sizeof(MOX::settings.net_game_name)));
-            }
-            s_out settings = out.Add_Object("settings");
-            settings.Int("difficulty", NEWGAME::diff_button_variable);
-            settings.Int("size", NEWGAME::gal_size_button_variable);
-            settings.Int("age", NEWGAME::gal_age_button_variable);
-            settings.Int("players", NEWGAME::opp_button_variable);
-            settings.Int("tech", NEWGAME::civ_button_variable);
-            settings.Bool("tactical", NEWGAME::combat_button_variable != 0);
-            settings.Bool("events", NEWGAME::random_events_button_variable != 0);
-            settings.Bool("antarans", NEWGAME::xenon_attacks_button_variable != 0);
-            out.Bool("has_maximum", MAX_STARS > ORIGINAL_MAX_STARS);
-
-            s_out difficulties = out.Add_List("difficulties");
-            for (int16_t d = 0; d < GAME_DIFFICULTY_COUNT; ++d) {
-                difficulties.Append_Object().Str("name", Utf8(Difficulty_Name(d), 40));
-            }
-
-            s_out races = out.Add_List("races");
-            for (int16_t race = 0; race < STOCK_RACE_COUNT; ++race) {
-                s_out item = races.Append_Object();
-                item.Int("race", race);
-                item.Str("name", Utf8(MOX::race_names[race], 20));
-                item.Bool("taken", RACESEL::race_flag[race] != 0);
-                Race_Trait_Lines(RACESEL::race_specials[race], item.Add_List("traits"));
-                Picks_Of(RACESEL::race_specials[race], item.Add_Object("picks"));
-                Leader_Names(race, item.Add_List("leaders"));
-            }
-
-            const s_last_race last = Read_Last_Race();
-            if (last.valid) {
-                s_out item = out.Add_Object("last_custom");
-                item.Int("race", last.race);
-                item.Str("name", Utf8(last.name, sizeof(last.name)));
-                Race_Trait_Lines(last.traits, item.Add_List("traits"));
-                Picks_Of(last.traits, item.Add_Object("picks"));
-            }
-
+        // The custom race screen's rules: the starting picks, the negative limit, each group's
+        // choices and costs, the governments, the special abilities and the exclusive pairs.
+        void Pick_Rules(s_out picks) {
             const s_option_texts& texts = Option_Texts();
             const raceopt::s_pick_rules& rules = raceopt::pick_rules;
-            s_out picks = out.Add_Object("pick_rules");
             picks.Int("starting", rules.starting);
             picks.Int("negative_limit", rules.negative_limit);
             s_out groups = picks.Add_List("primary");
@@ -425,6 +385,52 @@ namespace antares::commands::internal {
             }
             picks.Int("lithovore", raceopt::SPECIAL_PICK_LITHOVORE);
             picks.Int("food_group", raceopt::PRIMARY_PICK_FOOD);
+        }
+
+        void Query_New_Game(int16_t, const s_args&, s_out& out) {
+            NEWGAME::Globals_To_Temps();
+            // WP6.1b: hotseat (1) and network (2, 3) new games set only the options here.
+            out.Int("game_type", MOX::game_type);
+            if (MOX::game_type == 2 || MOX::game_type == 3) {
+                out.Str("net_game_name", Utf8(MOX::settings.net_game_name, sizeof(MOX::settings.net_game_name)));
+            }
+            s_out settings = out.Add_Object("settings");
+            settings.Int("difficulty", NEWGAME::diff_button_variable);
+            settings.Int("size", NEWGAME::gal_size_button_variable);
+            settings.Int("age", NEWGAME::gal_age_button_variable);
+            settings.Int("players", NEWGAME::opp_button_variable);
+            settings.Int("tech", NEWGAME::civ_button_variable);
+            settings.Bool("tactical", NEWGAME::combat_button_variable != 0);
+            settings.Bool("events", NEWGAME::random_events_button_variable != 0);
+            settings.Bool("antarans", NEWGAME::xenon_attacks_button_variable != 0);
+            out.Bool("has_maximum", MAX_STARS > ORIGINAL_MAX_STARS);
+
+            s_out difficulties = out.Add_List("difficulties");
+            for (int16_t d = 0; d < GAME_DIFFICULTY_COUNT; ++d) {
+                difficulties.Append_Object().Str("name", Utf8(Difficulty_Name(d), 40));
+            }
+
+            s_out races = out.Add_List("races");
+            for (int16_t race = 0; race < STOCK_RACE_COUNT; ++race) {
+                s_out item = races.Append_Object();
+                item.Int("race", race);
+                item.Str("name", Utf8(MOX::race_names[race], 20));
+                item.Bool("taken", RACESEL::race_flag[race] != 0);
+                Race_Trait_Lines(RACESEL::race_specials[race], item.Add_List("traits"));
+                Picks_Of(RACESEL::race_specials[race], item.Add_Object("picks"));
+                Leader_Names(race, item.Add_List("leaders"));
+            }
+
+            const s_last_race last = Read_Last_Race();
+            if (last.valid) {
+                s_out item = out.Add_Object("last_custom");
+                item.Int("race", last.race);
+                item.Str("name", Utf8(last.name, sizeof(last.name)));
+                Race_Trait_Lines(last.traits, item.Add_List("traits"));
+                Picks_Of(last.traits, item.Add_Object("picks"));
+            }
+
+            Pick_Rules(out.Add_Object("pick_rules"));
         }
 
         // A whole number (JSON from some frontends sends 2.0 for 2).
@@ -730,5 +736,130 @@ namespace antares::lobby {
         yyjson_mut_doc_free(result);
         yyjson_doc_free(doc);
         return error;
+    }
+
+    namespace {
+        void Picks_Json(const raceopt::s_race_picks& race_picks, commands::s_out out) {
+            commands::s_out primary = out.Add_List("primary");
+            for (int i = 0; i < raceopt::PRIMARY_PICK_COUNT; ++i) {
+                primary.Append_Int(race_picks.primary[i]);
+            }
+            out.Int("government", race_picks.government);
+            commands::s_out specials = out.Add_List("specials");
+            for (int i = 0; i < raceopt::SPECIAL_PICK_COUNT; ++i) {
+                specials.Append_Int(race_picks.specials[i]);
+            }
+        }
+
+        // The popup's fields: the race's picks now (the baseline), the rules, the extra picks and
+        // the last answer's refusal; the object's members without its braces.
+        std::string Mutation_Fields(const raceopt::s_race_picks& baseline, const std::string& refused) {
+            yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
+            yyjson_mut_val* object = yyjson_mut_obj(doc);
+            yyjson_mut_doc_set_root(doc, object);
+            commands::s_out out(doc, object);
+            Picks_Json(baseline, out.Add_Object("baseline"));
+            commands::internal::Pick_Rules(out.Add_Object("pick_rules"));
+            out.Int("mutation_bonus", raceopt::pick_rules.mutation_bonus);
+            out.Str("refused", refused);
+            // The legacy screen's warnings, for the view to show as it does.
+            commands::s_out messages = out.Add_Object("messages");
+            const struct {
+                const char* key;
+                int32_t message;
+            } warnings[] = {{"food", 73}, {"negative", 74}, {"picks", 75}};
+            for (const auto& warning : warnings) {
+                char text[120];
+                KEN::Ken_Get_Text_Message(warning.message, text, sizeof(text));
+                messages.Str(warning.key, commands::internal::Utf8(text, sizeof(text)));
+            }
+            char* text = yyjson_mut_write(doc, 0, nullptr);
+            std::string fields = text != nullptr ? std::string(text) : std::string("{}");
+            free(text);
+            yyjson_mut_doc_free(doc);
+            return fields.size() >= 2 ? fields.substr(1, fields.size() - 2) : std::string();
+        }
+
+        bool Parse_Picks(const std::string& json, raceopt::s_race_picks* race_picks) {
+            yyjson_doc* doc = yyjson_read(json.data(), json.size(), 0);
+            if (doc == nullptr) {
+                return false;
+            }
+            yyjson_val* root = yyjson_doc_get_root(doc);
+            yyjson_val* primary = yyjson_obj_get(root, "primary");
+            yyjson_val* specials = yyjson_obj_get(root, "specials");
+            yyjson_val* government = yyjson_obj_get(root, "government");
+            bool ok = yyjson_is_arr(primary) && yyjson_arr_size(primary) == raceopt::PRIMARY_PICK_COUNT && yyjson_is_arr(specials) &&
+                yyjson_arr_size(specials) == raceopt::SPECIAL_PICK_COUNT && yyjson_is_num(government);
+            if (ok) {
+                for (int i = 0; i < raceopt::PRIMARY_PICK_COUNT; ++i) {
+                    race_picks->primary[i] = (int16_t)yyjson_get_num(yyjson_arr_get(primary, i));
+                }
+                race_picks->government = (int16_t)yyjson_get_num(government);
+                for (int i = 0; i < raceopt::SPECIAL_PICK_COUNT; ++i) {
+                    race_picks->specials[i] = yyjson_get_num(yyjson_arr_get(specials, i)) != 0 ? 1 : 0;
+                }
+            }
+            yyjson_doc_free(doc);
+            return ok;
+        }
+    } // namespace
+
+    bool Native_Mutation_Pick(int8_t* traits) {
+        if (!native::Popups_Native()) {
+            return false;
+        }
+        int16_t saved_buttons[10];
+        int16_t saved_toggles[24];
+        memcpy(saved_buttons, raceopt::button_variable, sizeof(saved_buttons));
+        memcpy(saved_toggles, raceopt::option_toggle, sizeof(saved_toggles));
+        const int16_t saved_picks = raceopt::picks;
+        const int16_t saved_negative = raceopt::negative_picks;
+
+        raceopt::Convert_Player_To_Flags_EM(traits);
+        const raceopt::s_race_picks baseline = raceopt::Screen_Picks();
+        // The legacy screen's opening message (KENTEXT 77 and 78).
+        char intro[200];
+        char line[100];
+        KEN::Ken_Get_Text_Message(77, line, sizeof(line));
+        strlcpy(intro, line, sizeof(intro));
+        KEN::Ken_Get_Text_Message(78, line, sizeof(line));
+        strlcat(intro, line, sizeof(intro));
+
+        bool picked = false;
+        std::string refused;
+        while (true) {
+            int32_t value = 0;
+            std::string answer;
+            if (!native::Popup_Text("mutation_pick", intro, Mutation_Fields(baseline, refused), &value, &answer)) {
+                break;
+            }
+            raceopt::s_race_picks chosen{};
+            if (!Parse_Picks(answer, &chosen)) {
+                refused = "The picks could not be read.";
+                continue;
+            }
+            const int16_t refusal = raceopt::Mutation_Refusal(baseline, chosen);
+            if (refusal > 0) {
+                char text[120];
+                KEN::Ken_Get_Text_Message(refusal, text, sizeof(text));
+                refused = commands::internal::Utf8(text, sizeof(text));
+                continue;
+            }
+            if (refusal < 0) {
+                refused = "Evolutionary Mutation can't make that change.";
+                continue;
+            }
+            raceopt::Set_Screen_Picks(chosen);
+            raceopt::Convert_Flags_To_Player_EM(traits);
+            picked = true;
+            break;
+        }
+
+        memcpy(raceopt::button_variable, saved_buttons, sizeof(saved_buttons));
+        memcpy(raceopt::option_toggle, saved_toggles, sizeof(saved_toggles));
+        raceopt::picks = saved_picks;
+        raceopt::negative_picks = saved_negative;
+        return picked;
     }
 } // namespace antares::lobby

@@ -2431,6 +2431,14 @@ func _on_request(id: int, kind: String, request: Dictionary) -> void:
 			picker.race_picked.connect(_on_race_picked)
 		picker.open_pick(id, request)
 		return
+	# Evolutionary Mutation's picks, on the new-game view's custom race page.
+	if kind == "popup" and String(request.get("popup", "")) == "mutation_pick":
+		native_layer.modulate.a = 1.0
+		var mutation: Control = _view("new_game")
+		if not mutation.race_picked.is_connected(_on_race_picked):
+			mutation.race_picked.connect(_on_race_picked)
+		mutation.open_mutation(id, request)
+		return
 	var dialog: Control = _views.get("dialog")
 	if dialog == null:
 		dialog = load(_views_dir() + "/dialog.tscn").instantiate()
