@@ -219,6 +219,7 @@ var _card_held := -1 # Command Console: the ship its hover area last showed
 var _card_body: Label
 var _card_bars: Control
 var _card_rows: VBoxContainer # the ship's shield, armor and structure (system_row.gd)
+var _card_rows_key := 0 # what _card_rows was built for (_place_card)
 var _card_fire: Label
 var _toast: Label
 
@@ -3500,10 +3501,16 @@ func _place_card() -> void:
 	_set_bars(_card_bars, ship)
 	var systems: Dictionary = ship.get("systems", {})
 	var scan: Dictionary = ship.get("scan", {})
-	_clear_rows(_card_rows)
 	_card_rows.visible = true
-	_add_system_rows(_card_rows, ship, 0.85, 12, _moves_text(ship), false)
-	_card_rows.add_child(_stats_table(ship, 12))
+	# Rebuilt only when the ship or what it shows changes: this runs every frame, and a row
+	# replaced under the pointer never shows its tooltip.
+	var rows_key := [shown, ship].hash()
+	if rows_key != _card_rows_key:
+		_card_rows_key = rows_key
+		_clear_rows(_card_rows)
+		_add_system_rows(_card_rows, ship, 0.85, 12, _moves_text(ship), false)
+		if _mine(ship): # other empires' ships: their parts, as the scan lists them
+			_card_rows.add_child(_stats_table(ship, 12))
 	var lines := []
 	var sys_max := maxf(float(systems.get("max", 0)), 1.0)
 	var status := "Systems %d%%" % int(round(100.0 * float(systems.get("now", 0)) / sys_max))
@@ -5297,12 +5304,19 @@ func _add_system_rows(box: Container, ship: Dictionary, scale: float, font: int,
 	var shield_max := int(shield.get("max", 0))
 	var shield_text := ROW.battle_shield_value(shield.get("arcs", [0, 0, 0, 0]), shield_max,
 		int(scan.get("shield_blocked", 0)) if int(shield.get("layers", 0)) > 0 else 0)
-	if not scan.has("shield_blocked"): # a planet: its shield's maximum only
+	if scan.is_empty() and shield_max > 0: # combat disable_scan: the arcs, as on the ship's bars
+		var arcs: Array = shield.get("arcs", [0, 0, 0, 0])
+		var parts := []
+		for a in 4:
+			parts.append("%s %d" % [ROW.ARC_LABELS[a], int(arcs[a]) if a < arcs.size() else 0])
+		shield_text = "%s of %d" % [" · ".join(parts), shield_max] if int(shield.get("layers", 0)) > 0 else "down"
+	elif not scan.has("shield_blocked"): # a planet: its shield's maximum only
 		shield_text = "max %d" % shield_max if shield_max > 0 else ""
 	box.add_child(_with_help(ROW.make("shield", String(scan.get("shield", "Shield")), shield_text, scale, font), int(help.get("shield", -1))))
 	box.add_child(_with_help(ROW.make("armor", String(scan.get("armor", "Armor")), "%d / %d" % [int(armor.get("now", 0)), int(armor.get("max", 0))], scale, font), int(help.get("armor", -1))))
 	box.add_child(ROW.make("structure", String(scan.get("structure_name", "Structure")), "%d / %d" % [int(structure.get("now", 0)), int(structure.get("max", 0))], scale, font))
-	box.add_child(_with_help(ROW.make("computer", String(scan.get("computer", "")), "", scale, font), int(help.get("computer", -1))))
+	if scan.has("computer"): # not under combat disable_scan for other empires' ships
+		box.add_child(_with_help(ROW.make("computer", String(scan.computer), "", scale, font), int(help.get("computer", -1))))
 	if scan.has("drive"):
 		box.add_child(_with_help(ROW.make("drive", String(scan.drive), drive_text, scale, font), int(help.get("drive", -1))))
 
@@ -5318,8 +5332,10 @@ func _moves_text(ship: Dictionary) -> String:
 
 ## Beam and missile attack and defense, and marines aboard of those it came in with (the hover card's,
 ## the Bridge's and the scan's). Missile attack is what the side's scanner takes off a target's evasion.
+## Other empires' ships (the scan's): the totals and marines aboard only, as the original's scan shows.
 func _stats_table(ship: Dictionary, font: int) -> Control:
 	var scan: Dictionary = ship.get("scan", {})
+	var mine := _mine(ship)
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
@@ -5342,14 +5358,20 @@ func _stats_table(ship: Dictionary, font: int) -> Control:
 	cell.call("%+d" % int(scan.get("attack", 0)), TEXT, bonus.call("attack", "Added to a beam weapon's chance to hit (its computer, crew and officer)"))
 	cell.call("%+d" % int(scan.get("defense", 0)), TEXT, bonus.call("defense", "Taken off a beam's chance to hit it"))
 	cell.call("Missile", DIM)
-	var scanner := String(scan.get("scanner", ""))
-	cell.call("%+d" % int(scan.get("missile_attack", 0)), TEXT,
-		("%s: its missiles take %d off a target's evasion" % [scanner, int(scan.get("missile_attack", 0))]) if scanner != "" else "No scanner: its missiles face a target's full evasion")
+	if mine:
+		var scanner := String(scan.get("scanner", ""))
+		cell.call("%+d" % int(scan.get("missile_attack", 0)), TEXT,
+			("%s: its missiles take %d off a target's evasion" % [scanner, int(scan.get("missile_attack", 0))]) if scanner != "" else "No scanner: its missiles face a target's full evasion")
+	else:
+		cell.call("", TEXT)
 	cell.call("%d%% evasion" % int(scan.get("evade", 0)), TEXT, bonus.call("evasion", "The chance a missile misses it, less the firing side's scanner"))
 	var marines := int(ship.get("marines", -1))
-	if marines >= 0 and scan.has("marines_max"):
+	if marines >= 0 and mine and scan.has("marines_max"):
 		cell.call("Marines", DIM)
 		cell.call("%d / %d" % [marines, int(scan.marines_max)], TEXT, "Marines aboard, of those it came into the battle with")
+	elif marines >= 0:
+		cell.call("Marines", DIM)
+		cell.call("%d" % marines, TEXT, "Marines aboard")
 	return grid
 
 
