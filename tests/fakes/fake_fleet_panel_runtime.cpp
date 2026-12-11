@@ -40,11 +40,6 @@ namespace CMBTDRW1 {
 } // namespace CMBTDRW1
 
 namespace INITSHIP {
-    void __cdecl Get_Ship_Combat_Bonuses(int16_t, int16_t* defense, int16_t* missile_defense, int16_t* attack) {
-        *defense = 75;
-        *missile_defense = 50;
-        *attack = 40;
-    }
     std::vector<s_combat_bonus_part> Combat_Bonus_Parts(const s_ship_design&, int16_t) {
         return {{BONUS_STAT_BEAM_ATTACK, BONUS_SOURCE_COMPUTER, 0, 40},
             {BONUS_STAT_BEAM_DEFENSE, BONUS_SOURCE_COMBAT_SPEED, 15, 75},
@@ -58,6 +53,13 @@ namespace INITSHIP {
         return 60;
     }
 } // namespace INITSHIP
+
+namespace SHIPMOVE {
+    // The ship card's parsecs: 7, or 9 with a Phase Shifter.
+    int32_t Effective_FTL_Speed(int16_t, int16_t, bool has_phase_shifter) {
+        return has_phase_shifter ? 9 : 7;
+    }
+} // namespace SHIPMOVE
 
 namespace DESIGN {
     void __cdecl Weapon_Arc_String(uint16_t, char* dest_str, int32_t dest_str_size) {

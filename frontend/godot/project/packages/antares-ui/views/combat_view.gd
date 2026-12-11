@@ -5304,7 +5304,7 @@ func _add_system_rows(box: Container, ship: Dictionary, scale: float, font: int,
 	var structure: Dictionary = ship.get("structure", {})
 	var shield_max := int(shield.get("max", 0))
 	var shield_text := ROW.battle_shield_value(shield.get("arcs", [0, 0, 0, 0]), shield_max,
-		int(scan.get("shield_blocked", 0)) if int(shield.get("layers", 0)) > 0 else 0)
+		int(scan.get("shield_blocked", 0)) if int(shield.get("layers", 0)) > 0 else 0, int(shield.get("type", 0)) > 0)
 	if scan.is_empty() and shield_max > 0: # combat disable_scan: the arcs, as on the ship's bars
 		var arcs: Array = shield.get("arcs", [0, 0, 0, 0])
 		var parts := []
