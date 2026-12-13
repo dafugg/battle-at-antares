@@ -819,21 +819,26 @@ namespace antares::native {
         if (!Frontend()) {
             return false;
         }
-        if (screen == SCREEN_MAIN_MENU && MAINMENU::autoload_save_slot >= 0) {
-            return false; // -load-save: the legacy menu's first pass loads it, as before (WP3.13)
-        }
-        if (screen == SCREEN_MAIN_MENU && host::Active() && host::Native_UI() && !Claimed(screen)) {
+        // -load-save: the legacy menu loads the save before it draws anything, and the game goes
+        // straight on to the galaxy, so the galaxy's claim is the one to wait for.
+        const bool autoload = screen == SCREEN_MAIN_MENU && MAINMENU::autoload_save_slot >= 0;
+        const int16_t awaited = autoload ? (int16_t)SCREEN_MAIN : screen;
+        if (screen == SCREEN_MAIN_MENU && host::Active() && host::Native_UI() && !Claimed(awaited)) {
             // WP3.13: the first title screen comes before the frontend has had time to claim it
             // (it is instanced once the packages are known): wait for it once, briefly, rather
-            // than starting the legacy menu's animation and handing over after it.
+            // than starting the legacy menu's animation (or a loaded save's first turn) in the
+            // legacy interface and handing over after it.
             static bool waited = false;
             if (!waited) {
                 waited = true;
-                for (int i = 0; i < 600 && !Claimed(screen); ++i) {
+                for (int i = 0; i < 600 && !Claimed(awaited); ++i) {
                     RUSS::Mox_Update();
                     SDL_Delay(5);
                 }
             }
+        }
+        if (autoload) {
+            return false;
         }
         if (!Claimed(screen) || !Native_Allowed(screen)) {
             return false;
