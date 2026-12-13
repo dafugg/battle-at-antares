@@ -3816,7 +3816,7 @@ func _show_scan(index: int) -> void:
 		_scan_systems.remove_child(child)
 		child.queue_free()
 	_clear_rows(_scan_values_box)
-	var drive := ROW.battle_drive_value(int(ship.get("speed", 0)), int(scan.get("parsecs", 0)))
+	var drive := ROW.battle_drive_value(int(ship.get("speed", 0)), int(scan.get("parsecs", 0)), scan)
 	_add_system_rows(_scan_systems, ship, 1.0, 0, drive, true)
 	_scan_values_box.add_child(_stats_table(ship, 13))
 	for child in _scan_body.get_children():
